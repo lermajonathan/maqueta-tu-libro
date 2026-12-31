@@ -78,10 +78,18 @@ SAFE = {"X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer"}
 
 
 class Screens(StaticFiles):
+    """The files in `assets/` carry their version in the name and are kept for ever. The rest are sent whole every time: the date
+    and the size, which is how browsers ask whether a file changed, are the same in all of our versions once they are deployed."""
+
+    def is_not_modified(self, response_headers, request_headers) -> bool:
+        return False
+
     async def get_response(self, path: str, scope):
         answer = await super().get_response(path, scope)
         versioned = path.startswith("assets/")
         answer.headers.update({**SAFE, "Content-Security-Policy": POLICY, "Cache-Control": "public, max-age=31536000, immutable" if versioned else "no-cache"})
+        if not versioned:
+            del answer.headers["etag"], answer.headers["last-modified"]
         return answer
 
 

@@ -7,7 +7,7 @@ import { Header, usePhone } from './frame'
 import { Page } from './open-pdf'
 import type { PdfBook } from './pdf'
 import { SIZES } from './sizes'
-import { nameOf, sheetWith, turn } from './spreads'
+import { firstToShow, nameOf, sheetWith, turn } from './spreads'
 import { TroubleAlert } from './trouble'
 import { picturesRemoved, WARNINGS } from './words'
 
@@ -15,7 +15,7 @@ const NO_PICTURES = 'Tu libro va sin imágenes'
 const whenEmpty = (inWord: string) => (inWord ? 'Si lo dejas vacío, se usa el del Word.' : 'Tu Word no lo trae: escríbelo aquí para que salga en el libro.')
 
 export function Review({ maker, state, book, pdf, onDone }: { maker: Bookmaker; state: State; book: Book; pdf: PdfBook | null; onDone: () => void }) {
-  const [page, setPage] = useState(1)
+  const [page, setPage] = useState(() => firstToShow(book.title))
   const { file, settings, fromWord, working, trouble } = state
   return (
     <>
@@ -51,14 +51,15 @@ function OpenBook({ book, pdf, page, onTurn, working }: { book: Book; pdf: PdfBo
     <section className="desk" aria-labelledby="libro">
       <div className="desk-inner">
         <h1 className="title title-sm" id="libro" tabIndex={-1}>Así se ve tu libro</h1>
-        <div className="sheet" data-pages={atOnce} data-old={working}>
-          {sheet.map((number, side) => (number ? <Page key={side} pdf={pdf} number={number} label={`Página ${number}`} /> : <span key={side} className="no-page" />))}
+        <div className="sheet" data-pages={sheet.filter(Boolean).length} data-at-once={atOnce} data-old={working}>
+          {sheet.map((number, side) => number && <Page key={side} pdf={pdf} number={number} label={`Página ${number}`} />)}
         </div>
         <div className="turning">
           <IconButton Icon={CaretLeft} label={`${what} ${which[0]}`} variant="outline" disabled={!before} onClick={() => onTurn(before!)} />
           <p className="where" aria-live="polite">{nameOf(sheet, book.pages)}</p>
           <IconButton Icon={CaretRight} label={`${what} ${which[1]}`} variant="outline" disabled={!after} onClick={() => onTurn(after!)} />
         </div>
+        {sheet.includes(1) && !book.title && !book.author && <p className="empty">La página 1 está vacía porque falta el título.</p>}
         <div className="again" role="status">{working && <><Spinner size="sm" aria-hidden="true" /><span>Componiendo de nuevo…</span></>}</div>
       </div>
     </section>
