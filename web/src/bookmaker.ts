@@ -4,6 +4,8 @@ import { Trouble, type Book, type Settings, type TroubleCode } from './engine'
 export interface State {
   file: File | null
   settings: Settings
+  /** The title and the author written inside the Word. Many bring neither. */
+  fromWord: { title: string; author: string }
   /** The last book that was made. While `working`, it is the one from before the change. */
   book: Book | null
   /** The book does not match the settings yet. */
@@ -21,7 +23,7 @@ export interface Bookmaker {
 }
 
 export const FIRST_SETTINGS: Settings = { size: 'a5', title: '', author: '', credits: '', notChapters: [] }
-const NOTHING: State = { file: null, settings: FIRST_SETTINGS, book: null, working: false, trouble: null }
+const NOTHING: State = { file: null, settings: FIRST_SETTINGS, fromWord: { title: '', author: '' }, book: null, working: false, trouble: null }
 
 /** One book at a time: what changes while one is being made is sent when it ends. `wait` lets the person finish typing. */
 export function createBookmaker(make: (file: File, settings: Settings) => Promise<Book>, wait = 600): Bookmaker {
@@ -43,7 +45,11 @@ export function createBookmaker(make: (file: File, settings: Settings) => Promis
     making = false
     const changed = state.settings !== settings
     if (result instanceof Trouble) set({ trouble: changed ? null : result.code, working: changed })
-    else set({ book: result, working: changed, ...(!state.book && !changed && { settings: { ...settings, title: result.title, author: result.author } }) })
+    else if (state.book || changed) set({ book: result, working: changed })
+    else {
+      const fromWord = { title: result.title, author: result.author }
+      set({ book: result, working: false, fromWord, settings: { ...settings, ...fromWord } })
+    }
     if (changed && !timer) void compose()
   }
 

@@ -19,7 +19,7 @@ beforeEach(() => { vi.useFakeTimers(); desk = engine(); maker = createBookmaker(
 afterEach(() => vi.useRealTimers())
 
 test('starts with nothing', () => {
-  expect(maker.state()).toEqual({ file: null, settings: FIRST_SETTINGS, book: null, working: false, trouble: null })
+  expect(maker.state()).toEqual({ file: null, settings: FIRST_SETTINGS, fromWord: { title: '', author: '' }, book: null, working: false, trouble: null })
 })
 
 test('a Word is made into a book at once, and its title and author fill the fields', async () => {
@@ -90,7 +90,7 @@ test('closing forgets the Word, the book and the settings', async () => {
   maker.open(WORD); await desk.orders[0]!.finish()
   maker.change({ title: 'x' })
   maker.close(); vi.advanceTimersByTime(5000)
-  expect(maker.state()).toEqual({ file: null, settings: FIRST_SETTINGS, book: null, working: false, trouble: null })
+  expect(maker.state()).toEqual({ file: null, settings: FIRST_SETTINGS, fromWord: { title: '', author: '' }, book: null, working: false, trouble: null })
   expect(desk.orders).toHaveLength(1)
 })
 

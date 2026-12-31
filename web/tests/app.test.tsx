@@ -142,6 +142,17 @@ test('an empty title says that the one in the Word will be used', async () => {
   expect(screen.getByLabelText('Título')).toHaveAccessibleDescription(/se usa el del Word/)
 })
 
+test('when the Word has no title or author, the fields ask for them instead of promising them', async () => {
+  make.mockImplementation(async (_, s) => ({ ...BOOK, title: s.title, author: s.author }))
+  const user = await review()
+  expect(screen.getByLabelText('Título')).toHaveAccessibleDescription('Tu Word no lo trae: escríbelo aquí para que salga en el libro.')
+  expect(screen.getByLabelText('Autora o autor')).toHaveAccessibleDescription(/Tu Word no lo trae/)
+  await user.type(screen.getByLabelText('Título'), 'La llave')
+  await waitFor(() => expect(make.mock.lastCall![1].title).toBe('La llave'))
+  await user.clear(screen.getByLabelText('Título'))
+  expect(screen.getByLabelText('Título')).toHaveAccessibleDescription(/Tu Word no lo trae/)
+})
+
 test('what is not a chapter can be unchecked and checked again', async () => {
   const user = await review()
   const group = screen.getByRole('group', { name: '3 capítulos encontrados' })

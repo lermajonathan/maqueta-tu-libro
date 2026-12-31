@@ -12,11 +12,11 @@ import { TroubleAlert } from './trouble'
 import { picturesRemoved, WARNINGS } from './words'
 
 const NO_PICTURES = 'Tu libro va sin imágenes'
-const FROM_WORD = 'Si lo dejas vacío, se usa el del Word.'
+const whenEmpty = (inWord: string) => (inWord ? 'Si lo dejas vacío, se usa el del Word.' : 'Tu Word no lo trae: escríbelo aquí para que salga en el libro.')
 
 export function Review({ maker, state, book, pdf, onDone }: { maker: Bookmaker; state: State; book: Book; pdf: PdfBook | null; onDone: () => void }) {
   const [page, setPage] = useState(1)
-  const { file, settings, working, trouble } = state
+  const { file, settings, fromWord, working, trouble } = state
   return (
     <>
       <Header action={<Button TrailingIcon={ArrowRight} loading={working} disabled={Boolean(trouble)} onClick={onDone}>Crear el PDF</Button>}>
@@ -29,7 +29,7 @@ export function Review({ maker, state, book, pdf, onDone }: { maker: Bookmaker; 
           {trouble && <TroubleAlert code={trouble} onRetry={maker.retry} />}
           {book.pictures > 0 && <section aria-label={NO_PICTURES}><Alert title={NO_PICTURES}>{picturesRemoved(book.pictures)}</Alert></section>}
           {book.warnings.length > 0 && <Warnings codes={book.warnings} />}
-          <Texts settings={settings} onChange={maker.change} />
+          <Texts settings={settings} fromWord={fromWord} onChange={maker.change} />
           <RadioCardGroup label="Tamaño del libro" className="sizes" value={settings.size} onChange={(size) => maker.change({ size })} options={SIZES.map(({ value, label, measure }) => ({ value, label, description: measure }))} />
           {book.chapters.length > 1 && <Chapters chapters={book.chapters} not={settings.notChapters} onChange={(notChapters) => maker.change({ notChapters })} onVisit={setPage} />}
           <p className="reminder">Tu Word sigue en tu navegador. No guardamos ninguna copia.</p>
@@ -75,11 +75,11 @@ function Warnings({ codes }: { codes: Warning[] }) {
   )
 }
 
-function Texts({ settings, onChange }: { settings: Settings; onChange: (texts: Partial<Settings>) => void }) {
+function Texts({ settings, fromWord, onChange }: { settings: Settings; fromWord: State['fromWord']; onChange: (texts: Partial<Settings>) => void }) {
   return (
     <div className="texts">
-      <Field label="Título" hint={!settings.title && FROM_WORD}><Input value={settings.title} autoComplete="off" onChange={(e) => onChange({ title: e.target.value })} /></Field>
-      <Field label="Autora o autor" hint={!settings.author && FROM_WORD}><Input value={settings.author} autoComplete="off" onChange={(e) => onChange({ author: e.target.value })} /></Field>
+      <Field label="Título" hint={!settings.title && whenEmpty(fromWord.title)}><Input value={settings.title} autoComplete="off" onChange={(e) => onChange({ title: e.target.value })} /></Field>
+      <Field label="Autora o autor" hint={!settings.author && whenEmpty(fromWord.author)}><Input value={settings.author} autoComplete="off" onChange={(e) => onChange({ author: e.target.value })} /></Field>
       <Field label="Créditos" optional hint="Derechos, ISBN, edición. Van en la página 2."><Textarea rows={3} value={settings.credits} onChange={(e) => onChange({ credits: e.target.value })} /></Field>
     </div>
   )
