@@ -75,6 +75,6 @@ td p { text-align: left; }
 .subscript { vertical-align: sub; font-size: 70%; line-height: 0; }
 
 /* ── Notes ───────────────────────────────────────────────────────────────────────────────────────── */
-.note { float: footnote; font-size: var(--type-footnote); line-height: var(--leading-footnote); font-weight: 400; font-style: normal; text-align: left; text-indent: 0; }
+.note { float: footnote; footnote-policy: line; /* only the line that calls the note moves with it, never its whole paragraph */ font-size: var(--type-footnote); line-height: var(--leading-footnote); font-weight: 400; font-style: normal; text-align: left; text-indent: 0; }
 .note::footnote-call { font-variant-position: normal; font-size: 70%; line-height: 0; vertical-align: super; font-weight: 400; font-style: normal; }
 .note::footnote-marker { content: counter(footnote) '. '; }

@@ -1,4 +1,5 @@
 """From a Manuscript to the inside of a book, as a PDF for the printer. Nothing is read from outside the package."""
+import inspect
 import json
 from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
@@ -9,6 +10,7 @@ from importlib.resources import files
 import pydyf
 from fontTools.ttLib import TTFont
 from weasyprint import CSS, HTML
+from weasyprint.layout import block as block_layout
 from weasyprint.text.fonts import FontConfiguration
 from weasyprint.urls import URLFetcher, URLFetcherResponse
 
@@ -181,6 +183,20 @@ def _note_line(block: Block) -> str:
 
 
 # ── PDF ─────────────────────────────────────────────────────────────────────────────────────────────
+
+
+def _keep_notes_in_place() -> None:
+    """WeasyPrint sends notes that are already on a page to the next one when that wins room for the first lines of a paragraph,
+    and some of them never come back. We turn off that one decision; `footnote-policy: line`, in book.css, does the rest.
+    It is a change inside WeasyPrint 70.0, so another version must be looked at before using it: this refuses to start with it."""
+    decision = "report = not context.in_column and can_break_now and not could_break_before"
+    code = inspect.getsource(block_layout._linebox_layout)
+    if code.count(decision) != 1:
+        raise ImportError("This version of WeasyPrint places its notes in another way. Review _keep_notes_in_place.")
+    exec(code.replace(decision, "report = False"), vars(block_layout))
+
+
+_keep_notes_in_place()
 
 
 class _PackageFetcher(URLFetcher):

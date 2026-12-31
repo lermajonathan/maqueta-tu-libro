@@ -1,4 +1,5 @@
 """The finished PDF, read back and checked as a printer would."""
+import random
 import re
 
 import pytest
@@ -123,6 +124,34 @@ def test_a_note_sits_on_the_page_that_calls_it(sample):
     for n in range(1, 5):
         page = pdf.page_of(f"Nota de la prueba número {n}")
         assert page and page == pdf.page_of(f"nota {n}.")
+
+
+def crowded(chapters: int = 20) -> tuple[bytes, int]:
+    """A book with notes everywhere, short and long, so that many of them fall where they no longer fit. Always the same one."""
+    dice, parts, notes = random.Random(1), [], []
+    for c in range(chapters):
+        parts.append(f"# Capítulo {c}")
+        for _ in range(dice.randint(8, 16)):
+            sentences = paragraph(dice.randrange(4), dice.randint(1, 7)).split(". ")
+            if dice.randrange(4) == 0:
+                n, at = len(notes), dice.randrange(len(sentences))
+                sentences[at] = f"{sentences[at].rstrip('.')} llamada{n}z[^{n}]"
+                notes.append(f"[^{n}]: Nota{n}z" + " con más texto para que ocupe varios renglones al pie de la página" * dice.randint(0, 3) + ".")
+            parts.append(". ".join(sentences))
+        parts.append(f"Cierre{c}z del capítulo, con palabras de sobra para que sea prosa y no un verso suelto al final.")
+    return from_markdown("\n\n".join(parts + notes)), len(notes)
+
+
+def test_in_a_book_full_of_notes_each_one_stays_with_its_call_and_no_page_is_left_half_empty():
+    docx, notes = crowded()
+    book, pdf = make(docx)
+    assert notes > 50
+    apart = [n for n in range(notes) if pdf.page_of(f"Nota{n}z") != pdf.page_of(f"llamada{n}z")]
+    assert apart == []
+    line = 17 / 72 * 25.4
+    for n, (_, start) in enumerate(book.chapters):
+        for page in range(start, pdf.page_of(f"Cierre{n}z")):  # the last page of a chapter may end early
+            assert pdf.largest_hole(page - 1, top=20, bottom=24) < 6.5 * line, f"page {page}"
 
 
 def test_notes_are_numbered_again_in_each_chapter(sample):

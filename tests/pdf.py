@@ -87,3 +87,11 @@ class Pdf:
         base = self._rects(index, needle)[0][1]
         above = [page.get_charbox(i)[1] for i in range(page.count_chars()) if page.get_text_range(i, 1) in "aeou"]
         return (min(y for y in above if y > base + 5) - base) / MM
+
+    def largest_hole(self, index: int, top: float, bottom: float) -> float:
+        """The widest empty strip, in mm, between two lines of the text block or between the last one and its end. The margins come in mm."""
+        page = self._view[index].get_textpage()
+        _, y0, _, y1 = map(float, self.raw.pages[index].obj["/TrimBox"])
+        lines = {page.get_charbox(i)[1] for i in range(page.count_chars()) if page.get_text_range(i, 1) in "aeou"}
+        lines = sorted((y for y in lines if y0 + bottom * MM <= y <= y1 - top * MM), reverse=True)
+        return max(a - b for a, b in zip(lines, [*lines[1:], y0 + bottom * MM], strict=True)) / MM
