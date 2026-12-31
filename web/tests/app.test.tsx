@@ -125,6 +125,26 @@ test('the book opens at its first page and its pages can be turned', async () =>
   await waitFor(() => expect(draw).toHaveBeenCalledWith(3, expect.any(HTMLCanvasElement), expect.anything()))
 })
 
+const untitled = async (_: File, s: Settings): Promise<Book> => ({ ...BOOK, title: s.title, author: s.author, chapters: [{ title: 'La casa', page: 3 }, { title: 'La llave', page: 15 }] })
+
+test('without a title the first page is empty, so the book opens where its text begins', async () => {
+  make.mockImplementation(untitled)
+  const user = await review()
+  expect(screen.getByText('Páginas 2 y 3 de 124')).toBeInTheDocument()
+  expect(screen.queryByText(/página 1 está vacía/)).toBeNull()
+  await user.click(screen.getByRole('button', { name: 'Páginas anteriores' }))
+  expect(screen.getByText('Página 1 de 124')).toBeInTheDocument()
+  expect(screen.getByText('La página 1 está vacía porque falta el título.')).toBeVisible()
+  await user.type(screen.getByLabelText('Título'), 'La llave')
+  await waitFor(() => expect(screen.queryByText(/página 1 está vacía/)).toBeNull())
+})
+
+test('without a title the finished book shows a page with text, not an empty one', async () => {
+  make.mockImplementation(untitled)
+  await finished()
+  expect(screen.getByRole('img', { name: 'Página 3 del libro' })).toBeInTheDocument()
+})
+
 test('the fields bring what the Word says, and what is written there goes into the book', async () => {
   const user = await review()
   const name = screen.getByLabelText('Título')

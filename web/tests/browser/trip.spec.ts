@@ -17,6 +17,9 @@ with zipfile.ZipFile(whole, "a") as word:
     for n in (1, 2): word.writestr(f"word/media/image{n}.png", os.urandom(6_000_000))
 sys.stdout.buffer.write(whole.getvalue())`], { maxBuffer: 50_000_000 }) }
 
+/** What most people have: chapters, and no title in the Word. */
+const UNTITLED = { ...FILE, buffer: execFileSync(process.env.PYTHON ?? 'python', ['-c', 'import sys; sys.path.insert(0, "../tests"); from manuscripts import from_markdown, paragraph; sys.stdout.buffer.write(from_markdown("\\n\\n".join(["# La casa"] + [paragraph(n, 5) for n in range(12)])))']) }
+
 const title = (page: Page, name: string) => expect(page.getByRole('heading', { level: 1, name })).toBeVisible({ timeout: 30_000 })
 async function review(page: Page) {
   await page.goto('/')
@@ -89,6 +92,25 @@ test('the page on screen is cut where the printer cuts', async ({ page }) => {
   await expect.poll(ratio, { timeout: 20_000 }).toBeCloseTo(240 / 170, 2)
 })
 
+test('a Word without a title never opens on an empty page', async ({ page }, { project }) => {
+  await page.goto('/')
+  await page.setInputFiles('input[type=file]', UNTITLED)
+  await title(page, 'Así se ve tu libro')
+  await expect(page.locator('.where')).toHaveText(project.name === 'phone' ? /^Página 3 de/ : /^Páginas 2 y 3 de/)
+  await expect.poll(async () => (await inkOf(page, 'Página 3')).dark).toBeGreaterThan(0.005)
+})
+
+test('a page that stands alone is in the middle, not to one side', async ({ page }, { project }) => {
+  test.skip(project.name !== 'wide')
+  await review(page)
+  const middle = async (name: string) => { const box = (await page.getByRole('img', { name, exact: true }).boundingBox())!; return { at: box.x + box.width / 2, width: box.width } }
+  const desk = (await page.locator('.desk').boundingBox())!
+  const alone = await middle('Página 1')
+  expect(Math.abs(alone.at - (desk.x + desk.width / 2))).toBeLessThan(2)
+  await page.getByRole('button', { name: 'Páginas siguientes' }).click()
+  expect(Math.abs((await middle('Página 2')).width - alone.width)).toBeLessThan(2) // the same size as in the open book
+})
+
 test('nothing is stored in the browser but the theme', async ({ page, context }) => {
   await review(page)
   await finish(page)
@@ -112,6 +134,53 @@ test('the header of a phone takes at most two rows', async ({ page }, { project 
   test.skip(project.name !== 'phone')
   await review(page)
   expect((await page.getByRole('banner').boundingBox())!.height).toBeLessThan(130)
+})
+
+test('on a phone the theme is chosen from a menu in the header, on every screen', async ({ page }, { project }) => {
+  test.skip(project.name !== 'phone')
+  await page.emulateMedia({ colorScheme: 'light' })
+  await page.goto('/')
+  const header = page.getByRole('banner')
+  const root = page.locator('html')
+  await expect(page.getByRole('contentinfo').getByRole('radio')).toHaveCount(0)
+  await expect(header.getByText('Maqueta tu libro')).toBeInViewport()
+
+  await header.getByRole('button', { name: 'Tema: Sistema' }).tap()
+  const panel = page.getByRole('dialog', { name: 'Tema' })
+  await expect(panel.getByRole('radio', { name: 'Sistema' })).toBeChecked()
+  const box = (await panel.boundingBox())!
+  expect(box.x).toBeGreaterThanOrEqual(8)
+  expect(box.x + box.width).toBeLessThanOrEqual(390 - 8)
+
+  await panel.getByText('Oscuro').tap()
+  await expect(root).toHaveAttribute('data-theme', 'dark')
+  await expect(panel).toBeHidden()
+  await expect(header.getByRole('button', { name: 'Tema: Oscuro' })).toBeFocused()
+
+  await header.getByRole('button', { name: 'Tema: Oscuro' }).tap()
+  await panel.getByText('Oscuro').tap() // the one already chosen closes it too
+  await expect(panel).toBeHidden()
+
+  await header.getByRole('button', { name: 'Tema: Oscuro' }).tap()
+  await page.keyboard.press('Escape')
+  await expect(panel).toBeHidden()
+
+  await review(page)
+  await expect(header.getByRole('button', { name: 'Tema: Oscuro' })).toBeInViewport()
+  await finish(page)
+  await expect(header.getByRole('button', { name: 'Tema: Oscuro' })).toBeInViewport()
+})
+
+test('the arrows try each theme without closing the menu', async ({ page }, { project }) => {
+  test.skip(project.name !== 'phone')
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Tema: Sistema' }).focus()
+  await page.keyboard.press('Enter')
+  const panel = page.getByRole('dialog', { name: 'Tema' })
+  await panel.getByRole('radio', { name: 'Claro' }).focus()
+  await page.keyboard.press('ArrowDown')
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await expect(panel).toBeVisible()
 })
 
 test('all of it can be done with the keyboard', async ({ page }, { project }) => {
@@ -142,6 +211,7 @@ for (const colorScheme of ['light', 'dark'] as const) for (const contrast of ['n
     await page.emulateMedia({ colorScheme, contrast, reducedMotion: 'reduce' })
     const check = async () => expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice']).analyze()).violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' | ')}`)).toEqual([])
     await page.goto('/'); await check()
+    if ((page.viewportSize()!.width) < 720) { await page.getByRole('button', { name: /^Tema: / }).click(); await check(); await page.keyboard.press('Escape') }
     await page.setInputFiles('input[type=file]', { name: 'falso.docx', mimeType: FILE.mimeType, buffer: Buffer.from('no') })
     await expect(page.getByRole('alert')).toBeVisible()
     complaints = [] // the browser writes the 422 of the server in its console

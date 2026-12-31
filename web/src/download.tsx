@@ -6,19 +6,21 @@ import { Header } from './frame'
 import { Page } from './open-pdf'
 import type { PdfBook } from './pdf'
 import { measureOf } from './sizes'
+import { firstToShow } from './spreads'
 
 const CHECKS = ['Capítulos en página impar', 'Texto en negro puro', 'Sangrado de 3 mm', 'Fuentes incrustadas', 'Formato PDF/X-4']
 
 export function Download({ book, size, pdf, onSaved, onRestart }: { book: Book; size: Size; pdf: PdfBook | null; onSaved: () => void; onRestart: () => void }) {
   const [saved, setSaved] = useState(false)
   const measure = measureOf(size)
+  const shown = firstToShow(book.title)
   const facts = `Interior de ${book.pages} páginas, ${measure}, una tinta (negro).`
   const take = () => { save(book); setSaved(true); onSaved() }
   return (
     <>
       <Header><Link variant="standalone" href="#revisar">Volver a revisar</Link><Link variant="standalone" href="#subir" onClick={onRestart}>Empezar otro libro</Link></Header>
       <main id="contenido" tabIndex={-1} className="wide done">
-        <div className="cover"><Page pdf={pdf} number={1} label={`Portadilla: ${book.title}`} /></div>
+        <div className="cover"><Page pdf={pdf} number={shown} label={book.title ? `Portadilla: ${book.title}` : `Página ${shown} del libro`} /></div>
         <div>
           <h1 className="title" tabIndex={-1}>Tu libro está listo</h1>
           <p className="lead">{book.pages} páginas interiores, {measure}.</p>

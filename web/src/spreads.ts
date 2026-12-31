@@ -12,6 +12,9 @@ export function sheetWith(page: number, total: number, atOnce: PagesAtOnce): She
   return [left || null, left < total ? left + 1 : null]
 }
 
+/** Where to open a book. Without a title the first page is empty, and an empty page looks like a mistake: the text begins on page 3. */
+export const firstToShow = (title: string) => (title ? 1 : 3)
+
 /** The first page of the next sheet, or null when there is none. */
 export function turn(page: number, step: 1 | -1, total: number, atOnce: PagesAtOnce): number | null {
   const pages = sheetWith(page, total, atOnce).filter((p) => p !== null)
