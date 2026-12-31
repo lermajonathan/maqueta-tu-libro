@@ -21,7 +21,7 @@ from pathlib import Path
 from anyio import to_thread
 from starlette.applications import Starlette
 from starlette.requests import Request
-from starlette.responses import JSONResponse
+from starlette.responses import JSONResponse, Response, StreamingResponse
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
@@ -29,7 +29,8 @@ from .book import Settings, compose, kept_chapters
 from .reader import InvalidManuscript, read
 
 SCREENS = Path(__file__).parent / "web"
-MAX_BODY_BYTES = 28 * 1024 * 1024  # a Word file of 20 MB, once written as text
+MAX_BODY_BYTES = 4_500_000  # what our host lets through in one request; the browser sends the Word without its pictures
+PIECE_BYTES = 256 * 1024
 MAX_SECONDS = 90
 MAX_AT_ONCE = int(os.environ.get("MAX_AT_ONCE", "2"))
 UVICORN = {"host": "0.0.0.0", "port": int(os.environ.get("PORT", "8080")), "access_log": False, "server_header": False, "log_level": "warning"}
@@ -87,11 +88,11 @@ class Screens(StaticFiles):
 # ── Requests ────────────────────────────────────────────────────────────────────────────────────────
 
 
-async def make_book(request: Request) -> JSONResponse:
+async def make_book(request: Request) -> Response:
     try:
         docx, settings = _order(await _body(request))
         with seats:
-            return _answer(200, await to_thread.run_sync(_in_a_process, _work, docx, settings))
+            return _in_pieces(await to_thread.run_sync(_in_a_process, _work, docx, settings))
     except Refusal as refusal:
         return _answer(refusal.status, {"error": refusal.code})
 
@@ -113,6 +114,13 @@ def _answer(status: int, content: dict) -> JSONResponse:
     if status == 503:
         headers["Retry-After"] = "15"
     return JSONResponse(content, status, headers)
+
+
+def _in_pieces(book: dict) -> StreamingResponse:
+    """The same answer, sent little by little: hosts limit the size of what is sent whole, and a long book could pass it."""
+    whole = json.dumps(book, ensure_ascii=False).encode()
+    pieces = (whole[at:at + PIECE_BYTES] for at in range(0, len(whole), PIECE_BYTES))
+    return StreamingResponse(pieces, 200, {"Cache-Control": "no-store", **SAFE}, media_type="application/json")
 
 
 async def _body(request: Request) -> bytes:

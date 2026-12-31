@@ -7,6 +7,16 @@ import { expect, test, type Page } from '@playwright/test'
 const word = () => execFileSync(process.env.PYTHON ?? 'python', ['-c', 'import sys; sys.path.insert(0, "../tests"); from manuscripts import novel; sys.stdout.buffer.write(novel(3, 30))'])
 const FILE = { name: 'la-casa-del-faro.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: word() }
 
+/** A long novel of 12 MB: two photographs and a lot of text. */
+const HEAVY = { ...FILE, name: 'con-fotos.docx', buffer: execFileSync(process.env.PYTHON ?? 'python', ['-c', `
+import io, os, sys, zipfile
+sys.path.insert(0, "../tests")
+from manuscripts import novel
+whole = io.BytesIO(novel(12, 60))
+with zipfile.ZipFile(whole, "a") as word:
+    for n in (1, 2): word.writestr(f"word/media/image{n}.png", os.urandom(6_000_000))
+sys.stdout.buffer.write(whole.getvalue())`], { maxBuffer: 50_000_000 }) }
+
 const title = (page: Page, name: string) => expect(page.getByRole('heading', { level: 1, name })).toBeVisible({ timeout: 30_000 })
 async function review(page: Page) {
   await page.goto('/')
@@ -45,6 +55,17 @@ test('from a Word to a PDF, talking only to this server', async ({ page, baseURL
   expect(saved.suggestedFilename()).toBe('La casa del faro, interior.pdf')
   expect(readFileSync(await saved.path()).subarray(0, 8).toString()).toBe('%PDF-1.6')
   expect(elsewhere).toEqual([])
+})
+
+test('the pictures of a heavy Word never leave the browser', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.getByRole('region', { name: 'Sube tu Word sin imágenes' })).toBeInViewport()
+  const sent = page.waitForRequest('**/api/book')
+  await page.setInputFiles('input[type=file]', HEAVY)
+  expect(HEAVY.buffer.length).toBeGreaterThan(12_000_000)
+  expect((await sent).postDataBuffer()!.length).toBeLessThan(500_000)
+  await title(page, 'Así se ve tu libro')
+  await expect(page.getByText(/Quitamos 2 imágenes de tu Word/)).toBeVisible()
 })
 
 test('the pages on screen are ink on paper, in the light and in the dark', async ({ page }) => {

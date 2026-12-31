@@ -9,7 +9,7 @@ export const TROUBLES: Record<TroubleCode, Explanation> = {
   'not-word': { title: 'Este archivo no es un Word', body: 'Tiene el nombre de un .docx, pero no lo es por dentro. Ábrelo en Word o en Google Docs y guárdalo otra vez como .docx.', again: false },
   damaged: { title: 'El archivo está dañado', body: 'Ábrelo en Word, guárdalo con otro nombre y sube esa copia.', again: false },
   empty: { title: 'El Word no tiene texto', body: 'Revisa que sea el archivo correcto y que el texto no esté dentro de imágenes.', again: false },
-  'too-large': { title: 'El archivo pesa más de 20 MB', body: 'Casi siempre es por las imágenes. Quítalas y vuelve a subirlo: el libro solo lleva texto.', again: false },
+  'too-large': { title: 'El texto es demasiado largo', body: 'Aun sin imágenes, pesa más de lo que podemos recibir. Divide el manuscrito en dos partes.', again: false },
   unreadable: { title: 'No pudimos leer el archivo', body: 'Pudo cambiar o moverse después de elegirlo. Elígelo otra vez.', again: false },
   'too-slow': { title: 'El libro tardó demasiado', body: 'Vuelve a intentarlo. Si se repite, divide el manuscrito en dos partes.', again: true },
   busy: { title: 'Estamos componiendo otros libros', body: 'Espera un momento y vuelve a intentarlo. Tu Word sigue en tu navegador.', again: true },
@@ -17,6 +17,9 @@ export const TROUBLES: Record<TroubleCode, Explanation> = {
   failed: OURS,
   'bad-request': OURS,
 }
+
+export const picturesRemoved = (count: number) =>
+  `Quitamos ${count === 1 ? '1 imagen' : `${count} imágenes`} de tu Word en tu navegador, antes de enviarlo. Mira cómo quedó el texto en esas páginas.`
 
 export const WARNINGS: Record<Warning, string> = {
   'no-chapters': 'No encontramos capítulos. En Word, marca cada título con el estilo Título 1 y sube el archivo otra vez.',
