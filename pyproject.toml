@@ -6,10 +6,10 @@ readme = "README.md"
 license = "MIT"
 requires-python = ">=3.12"
 authors = [{ name = "Jonathan Lerma", email = "design@jonathanlerma.com" }]
-dependencies = ["weasyprint==70.0"]
+dependencies = ["weasyprint==70.0", "starlette>=1.11,<2", "uvicorn>=0.58,<1"]
 
 [project.optional-dependencies]
-dev = ["pytest", "python-docx", "pikepdf", "pypdfium2"]
+dev = ["pytest", "python-docx", "pikepdf", "pypdfium2", "httpx"]
 
 [build-system]
 requires = ["setuptools>=77"]
@@ -19,7 +19,7 @@ build-backend = "setuptools.build_meta"
 where = ["src"]
 
 [tool.setuptools.package-data]
-maqueta_tu_libro = ["assets/**/*"]
+maqueta_tu_libro = ["assets/**/*", "web/**/*"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]

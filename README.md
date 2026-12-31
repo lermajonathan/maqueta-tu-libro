@@ -2,7 +2,7 @@
 
 Convierte un manuscrito de Word en el interior de un libro, en PDF para imprenta. Usa la tipografía y las medidas de impresión de [Kafka DS](https://kafka-ds.jonathanlerma.com).
 
-> En construcción. Hoy existe el motor; faltan el servidor y las pantallas.
+> En construcción. El motor, el servidor y las pantallas ya funcionan; falta publicarlo y la prueba con una imprenta.
 
 ## Qué hace
 
@@ -19,7 +19,15 @@ Convierte un manuscrito de Word en el interior de un libro, en PDF para imprenta
 
 ## Privacidad
 
-El manuscrito se procesa en memoria. Este código no lo guarda, no lo analiza y no lo envía a ninguna parte.
+Este programa no guarda, no analiza y no comparte tu manuscrito:
+
+- Cada libro se compone en un proceso propio, que se destruye al terminar.
+- No hay base de datos, cuentas, cookies ni registro de visitas.
+- Los mensajes de error nunca citan el manuscrito.
+- El navegador tiene prohibido enviar datos a otro sitio que no sea este servidor.
+- Una prueba vigila, desde el sistema operativo, que nada del libro se escriba en el disco.
+
+Quien lo publique en internet debe revisar también qué registra su proveedor: muchos anotan la dirección IP y la hora de cada visita.
 
 ## Probarlo
 
@@ -39,8 +47,31 @@ libro = compose(read(Path("manuscrito.docx").read_bytes()), Settings(size="a5"))
 Path("libro.pdf").write_bytes(libro.pdf)
 ```
 
+## Pantallas
+
+Están en `web/`, hechas con React y los componentes de Kafka DS. Necesitan Node 22 y pnpm.
+
+```sh
+cd web
+pnpm install
+pnpm test
+pnpm build          # las deja dentro del servidor
+pnpm test:browser   # el recorrido completo, en un navegador
+```
+
+Para trabajar en ellas, deja el servidor encendido (`python -m maqueta_tu_libro.server`) y usa `pnpm dev`.
+
+## Servidor
+
+```sh
+docker build -t maqueta-tu-libro .
+docker run --read-only --tmpfs /tmp -p 8080:8080 maqueta-tu-libro
+```
+
+`POST /api/book` recibe `{"docx": "<base64>", "settings": {"size", "title", "author", "credits", "notChapters"}}` y responde con el PDF, las páginas, los capítulos y los avisos.
+
 ## Licencias
 
-Código MIT. Literata e Inter, SIL OFL 1.1. Perfil de color FOGRA39L, zlib.
+Código MIT. Literata e Inter, SIL OFL 1.1. Perfil de color FOGRA39L, zlib. Kafka DS e iconos Phosphor, MIT. PDF.js, Apache 2.0.
 
 Diseñado y construido por [Jonathan Lerma](https://ux.jonathanlerma.com).

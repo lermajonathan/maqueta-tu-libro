@@ -1,4 +1,5 @@
 """From a Manuscript to the inside of a book, as a PDF for the printer. Nothing is read from outside the package."""
+import inspect
 import json
 from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
@@ -6,8 +7,10 @@ from functools import cache
 from html import escape
 from importlib.resources import files
 
+import pydyf
 from fontTools.ttLib import TTFont
 from weasyprint import CSS, HTML
+from weasyprint.layout import block as block_layout
 from weasyprint.text.fonts import FontConfiguration
 from weasyprint.urls import URLFetcher, URLFetcherResponse
 
@@ -70,16 +73,22 @@ def compose(manuscript: Manuscript, settings: Settings = Settings()) -> Book:
     if _lacks_letters("".join((title, author, settings.credits, manuscript.text))):
         warnings.add("missing-letters")
     return Book(
-        pdf=document.write_pdf(pdf_variant="pdf/x-4"), pages=len(document.pages),
+        pdf=document.write_pdf(pdf_variant="pdf/x-4", finisher=_name_printing_condition), pages=len(document.pages),
         chapters=tuple((c.title_text, places[f"chapter-{n}"]) for n, c in enumerate(chapters)), warnings=frozenset(warnings),
     )
 
 
+def kept_chapters(chapters: tuple[Chapter, ...], not_chapters: frozenset[int]) -> list[int]:
+    """The first one always stays: a book opens somewhere."""
+    return [index for index in range(len(chapters)) if index == 0 or index not in not_chapters]
+
+
 def _join(chapters: tuple[Chapter, ...], not_chapters: frozenset[int]) -> list[Chapter]:
     """A heading that was not a chapter goes back into the chapter before it, as a subheading."""
+    kept = kept_chapters(chapters, not_chapters)
     out: list[Chapter] = []
     for index, chapter in enumerate(chapters):
-        if index in not_chapters and out:
+        if index not in kept:
             out[-1] = replace(out[-1], blocks=(*out[-1].blocks, Block("subheading", chapter.title), *chapter.blocks))
         else:
             out.append(chapter)
@@ -176,6 +185,20 @@ def _note_line(block: Block) -> str:
 # ── PDF ─────────────────────────────────────────────────────────────────────────────────────────────
 
 
+def _keep_notes_in_place() -> None:
+    """WeasyPrint sends notes that are already on a page to the next one when that wins room for the first lines of a paragraph,
+    and some of them never come back. We turn off that one decision; `footnote-policy: line`, in book.css, does the rest.
+    It is a change inside WeasyPrint 70.0, so another version must be looked at before using it: this refuses to start with it."""
+    decision = "report = not context.in_column and can_break_now and not could_break_before"
+    code = inspect.getsource(block_layout._linebox_layout)
+    if code.count(decision) != 1:
+        raise ImportError("This version of WeasyPrint places its notes in another way. Review _keep_notes_in_place.")
+    exec(code.replace(decision, "report = False"), vars(block_layout))
+
+
+_keep_notes_in_place()
+
+
 class _PackageFetcher(URLFetcher):
     """Serves the files of this package and nothing else: a manuscript can never make the engine open a link or a local file."""
 
@@ -190,6 +213,14 @@ def _render(markup: str, size: Size):
     fonts, profiles, fetcher = FontConfiguration(), {}, _PackageFetcher()
     styles = CSS(string=_page_css(size) + (ASSETS / "book.css").read_text(), font_config=fonts, color_profiles=profiles, url_fetcher=fetcher, base_url=SCHEME)
     return HTML(string=markup, url_fetcher=fetcher, base_url=SCHEME).render(stylesheets=[styles], font_config=fonts, color_profiles=profiles, pdf_variant="pdf/x-4")
+
+
+def _name_printing_condition(_document, pdf) -> None:
+    """A printer looks for the short name of the condition in the registry; the engine writes the description of the profile."""
+    intent = pdf.catalog["OutputIntents"][0]
+    intent["OutputConditionIdentifier"] = pydyf.String("FOGRA39")
+    intent["RegistryName"] = pydyf.String("http://www.color.org")
+    intent["Info"] = pydyf.String("Coated FOGRA39 (ISO 12647-2:2004)")
 
 
 def _page_css(size: Size) -> str:
