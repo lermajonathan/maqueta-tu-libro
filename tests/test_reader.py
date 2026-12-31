@@ -172,3 +172,58 @@ def test_long_lines_broken_by_hand_are_paragraphs_not_verse():
     p.add_run().add_break(WD_BREAK.LINE)
     p.add_run(paragraph(1))
     assert kinds(read(save(doc)).chapters[0]) == ["paragraph", "paragraph"]
+
+
+# ── Breaks that Word hides ──────────────────────────────────────────────────────────────────────────
+
+
+def test_the_rule_that_word_draws_for_three_asterisks_is_a_scene_break():
+    """Word turns «***» and Enter into a border under the paragraph before it."""
+    from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn
+    doc = Document()
+    doc.add_heading("Uno", 1)
+    before = doc.add_paragraph("Antes.")
+    border, bottom = OxmlElement("w:pBdr"), OxmlElement("w:bottom")
+    bottom.set(qn("w:val"), "dotted")
+    border.append(bottom)
+    before._p.get_or_add_pPr().append(border)
+    doc.add_paragraph("Después.")
+    assert kinds(read(save(doc)).chapters[0]) == ["paragraph", "scene-break", "paragraph"]
+
+
+def test_a_horizontal_line_is_a_scene_break():
+    assert kinds(read(from_markdown("# Uno\n\nAntes.\n\n---\n\nDespués.")).chapters[0]) == ["paragraph", "scene-break", "paragraph"]
+
+
+def written(*lines, heading="Uno"):
+    doc = Document()
+    doc.add_heading(heading, 1)
+    for line in lines:
+        doc.add_paragraph(line)
+    return read(save(doc)).chapters[0]
+
+
+def test_a_blank_line_now_and_then_is_a_pause():
+    prose = [paragraph(n) for n in range(6)]
+    assert kinds(written(*prose[:4], "", *prose[4:])) == ["paragraph"] * 4 + ["pause"] + ["paragraph"] * 2
+
+
+def test_blank_lines_between_all_the_paragraphs_mean_nothing():
+    prose = [line for n in range(6) for line in (paragraph(n), "")]
+    assert kinds(written(*prose)) == ["paragraph"] * 6
+
+
+def test_blank_lines_around_a_heading_or_at_the_end_mean_nothing():
+    prose = [paragraph(n) for n in range(5)]
+    assert kinds(written("", "", *prose, "", "")) == ["paragraph"] * 5
+
+
+def test_a_poem_typed_line_by_line_becomes_stanzas():
+    poem = written("El faro duerme", "y la piedra lo sabe,", "pero nadie lo dice.", "", "Once inviernos", "cabe la llave", "en una caja.")
+    assert kinds(poem) == ["stanza", "stanza"]
+    assert [len(stanza.lines) for stanza in poem.blocks] == [3, 3]
+
+
+def test_a_short_dialogue_is_not_a_poem():
+    assert set(kinds(written("—¿Vienes?", "—No.", "—¿Por qué?", "—Porque es marzo.", "—Ya."))) == {"paragraph"}

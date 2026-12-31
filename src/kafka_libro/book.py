@@ -1,0 +1,214 @@
+"""From a Manuscript to the inside of a book, as a PDF for the printer. Nothing is read from outside the package."""
+import json
+from collections.abc import Iterable
+from dataclasses import dataclass, field, replace
+from functools import cache
+from html import escape
+from importlib.resources import files
+
+from fontTools.ttLib import TTFont
+from weasyprint import CSS, HTML
+from weasyprint.text.fonts import FontConfiguration
+from weasyprint.urls import URLFetcher, URLFetcherResponse
+
+from .manuscript import Block, Chapter, Inline, Manuscript, plain_text
+
+ASSETS = files(__package__) / "assets"
+SCHEME = "kafka-libro:"
+TOKENS = json.loads((ASSETS / "kafka-print.json").read_text())["tokens"]
+BLEED = TOKENS["print.bleed"]
+
+
+@dataclass(frozen=True)
+class Size:
+    width: str
+    height: str
+    margins: dict[str, str]
+
+
+SIZES = {
+    "a5": Size(TOKENS["print.book.width"], TOKENS["print.book.height"], {side: TOKENS[f"print.book.margin-{side}"] for side in ("top", "bottom", "inner", "outer")}),
+    "novel": Size("140mm", "210mm", {"top": "20mm", "bottom": "24mm", "inner": "20mm", "outer": "16mm"}),
+    "large": Size("170mm", "240mm", {"top": "22mm", "bottom": "28mm", "inner": "25mm", "outer": "22mm"}),
+}
+
+
+@dataclass(frozen=True)
+class Settings:
+    """What the person decides. An empty title or author is taken from the file."""
+    size: str = "a5"
+    title: str = ""
+    author: str = ""
+    credits: str = ""
+    not_chapters: frozenset[int] = field(default_factory=frozenset)
+
+    def __post_init__(self):
+        if self.size not in SIZES:
+            raise ValueError(f"Unknown size. Choose one of: {', '.join(SIZES)}.")
+
+
+@dataclass(frozen=True)
+class Book:
+    pdf: bytes
+    pages: int
+    chapters: tuple[tuple[str, int], ...]  # title and page
+    warnings: frozenset[str]
+
+
+def compose(manuscript: Manuscript, settings: Settings = Settings()) -> Book:
+    chapters = _join(manuscript.chapters, settings.not_chapters)
+    title, author = settings.title or manuscript.title, settings.author or manuscript.author
+    size = SIZES[settings.size]
+    markup = _document(title, author, settings.credits, manuscript.front, chapters)
+
+    document = _render(markup, size)
+    if len(document.pages) % 2:
+        document = _render(markup.replace("</body>", '<div class="ending"></div></body>'), size)
+
+    places = {name: number for number, page in enumerate(document.pages, 1) for name in page.anchors}
+    warnings = set(manuscript.warnings)
+    if _lacks_letters("".join((title, author, settings.credits, manuscript.text))):
+        warnings.add("missing-letters")
+    return Book(
+        pdf=document.write_pdf(pdf_variant="pdf/x-4"), pages=len(document.pages),
+        chapters=tuple((c.title_text, places[f"chapter-{n}"]) for n, c in enumerate(chapters)), warnings=frozenset(warnings),
+    )
+
+
+def _join(chapters: tuple[Chapter, ...], not_chapters: frozenset[int]) -> list[Chapter]:
+    """A heading that was not a chapter goes back into the chapter before it, as a subheading."""
+    out: list[Chapter] = []
+    for index, chapter in enumerate(chapters):
+        if index in not_chapters and out:
+            out[-1] = replace(out[-1], blocks=(*out[-1].blocks, Block("subheading", chapter.title), *chapter.blocks))
+        else:
+            out.append(chapter)
+    return out
+
+
+# ── Markup ──────────────────────────────────────────────────────────────────────────────────────────
+
+
+def _document(title: str, author: str, credits: str, front: tuple[Block, ...], chapters: list[Chapter]) -> str:
+    credit_lines = "".join(f"<p>{escape(line)}</p>" for line in credits.splitlines())
+    parts = [
+        f'<!doctype html><html lang="es"><head><meta charset="utf-8"><title>{escape(title)}</title><meta name="author" content="{escape(author)}"></head><body>',
+        f'<section class="title-page"><p>{escape(author)}</p><h1>{escape(title)}</h1></section>',
+        f'<section class="credits"><div>{credit_lines}</div></section>',
+    ]
+    if front:
+        parts.append(f'<section class="front">{_flow(front)}</section>')
+    parts += [_chapter(n, c, title) for n, c in enumerate(chapters)]
+    return "".join(parts) + "</body></html>"
+
+
+def _chapter(number: int, chapter: Chapter, book_title: str) -> str:
+    heading = f"<h2>{_text(chapter.title)}</h2>" if chapter.title else ""
+    recto = chapter.title_text or book_title
+    heads = f'<div class="heads" style="string-set: verso {_css_string(book_title)}, recto {_css_string(recto)}"></div>'
+    return f'<section class="chapter"><header class="opening" id="chapter-{number}">{heading}</header>{heads}{_flow(chapter.blocks, drop_cap=True)}</section>'
+
+
+def _css_string(text: str) -> str:
+    """A CSS string inside a style attribute: escaped for one and for the other."""
+    return escape("'" + "".join(f"\\{ord(c):x} " if c in "\\'\"\n\r" else c for c in text) + "'")
+
+
+def _flow(blocks: Iterable[Block], drop_cap: bool = False) -> str:
+    """Paragraphs in a row. The one that opens a chapter, or follows a break or a subheading, has no indent."""
+    out, previous = [], None
+    for block in blocks:
+        first = previous != "paragraph"
+        out.append(_paragraph(block.inlines, first, drop_cap and previous is None) if block.kind == "paragraph" else _block(block))
+        previous = block.kind
+    return "".join(out)
+
+
+def _paragraph(inlines: tuple[Inline, ...], first: bool, drop_cap: bool) -> str:
+    head = inlines[0] if inlines else None
+    if drop_cap and head and head.kind == "text" and head.text[:1].isalpha():
+        rest = (replace(head, text=head.text[1:]), *inlines[1:])
+        return f'<p class="first"><span class="cap">{escape(head.text[0])}</span>{_text(rest)}</p>'
+    return f"<p{' class=first' if first else ''}>{_text(inlines)}</p>"
+
+
+def _block(block: Block) -> str:
+    match block.kind:
+        case "subheading":
+            return f"<h3>{_text(block.inlines)}</h3>"
+        case "scene-break":
+            return '<p class="scene">* * *</p>'
+        case "pause":
+            return '<div class="pause"></div>'
+        case "stanza":
+            return '<div class="stanza">' + "".join(f"<p>{_text(line)}</p>" for line in block.lines) + "</div>"
+        case "quote":
+            return f"<blockquote>{_flow(block.blocks)}</blockquote>"
+        case "bullets" | "numbers":
+            tag = "ul" if block.kind == "bullets" else "ol"
+            return f"<{tag}>" + "".join(f"<li>{_flow(item)}</li>" for item in block.items) + f"</{tag}>"
+        case "table":
+            rows = ("".join(f"<td>{_flow(cell)}</td>" for cell in row) for row in block.rows)
+            return "<table>" + "".join(f"<tr>{row}</tr>" for row in rows) + "</table>"
+    raise ValueError(f"Unknown block: {block.kind}")
+
+
+def _text(inlines: Iterable[Inline]) -> str:
+    out = []
+    for inline in inlines:
+        if inline.kind == "text":
+            out.append(escape(inline.text))
+        elif inline.kind == "break":
+            out.append("<br>")
+        elif inline.kind == "note":
+            out.append(f'<span class="note">{"<br>".join(_note_line(b) for b in inline.blocks)}</span>')
+        else:
+            out.append(f'<span class="{inline.kind}">{_text(inline.children)}</span>')
+    return "".join(out)
+
+
+def _note_line(block: Block) -> str:
+    if block.kind == "stanza":
+        return "<br>".join(map(_text, block.lines))
+    return _text(block.inlines) if block.inlines else escape(plain_text(block))
+
+
+# ── PDF ─────────────────────────────────────────────────────────────────────────────────────────────
+
+
+class _PackageFetcher(URLFetcher):
+    """Serves the files of this package and nothing else: a manuscript can never make the engine open a link or a local file."""
+
+    def fetch(self, url, headers=None):
+        name = url.removeprefix(SCHEME)
+        if name == url or ".." in name:
+            raise ValueError("Only files of the package can be used.")
+        return URLFetcherResponse(url, (ASSETS / name).read_bytes())
+
+
+def _render(markup: str, size: Size):
+    fonts, profiles, fetcher = FontConfiguration(), {}, _PackageFetcher()
+    styles = CSS(string=_page_css(size) + (ASSETS / "book.css").read_text(), font_config=fonts, color_profiles=profiles, url_fetcher=fetcher, base_url=SCHEME)
+    return HTML(string=markup, url_fetcher=fetcher, base_url=SCHEME).render(stylesheets=[styles], font_config=fonts, color_profiles=profiles, pdf_variant="pdf/x-4")
+
+
+def _page_css(size: Size) -> str:
+    m = size.margins
+    names = ("body", "lead", "footnote", "heading", "heading-lg", "title")
+    tokens = "".join(f"--type-{n}: {TOKENS[f'physical.type.{n}']}; --leading-{n}: {TOKENS[f'physical.leading.{n}']}; " for n in names)
+    return (
+        f":root {{ {tokens}--text-height: calc({size.height} - {m['top']} - {m['bottom']}); }}"
+        f"@page {{ size: {size.width} {size.height}; bleed: {BLEED}; }}"
+        f"@page :right {{ margin: {m['top']} {m['outer']} {m['bottom']} {m['inner']}; }}"
+        f"@page :left {{ margin: {m['top']} {m['inner']} {m['bottom']} {m['outer']}; }}"
+    )
+
+
+@cache
+def _letters() -> frozenset[int]:
+    fonts = [f for f in (ASSETS / "fonts").iterdir() if f.name.startswith("literata") and f.name.endswith("normal.woff2")]
+    return frozenset(code for font in fonts for code in TTFont(font.open("rb")).getBestCmap())
+
+
+def _lacks_letters(text: str) -> bool:
+    return any(ord(c) not in _letters() for c in set(text) if not c.isspace())

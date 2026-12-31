@@ -1,0 +1,237 @@
+"""The finished PDF, read back and checked as a printer would."""
+import re
+
+import pytest
+
+from kafka_libro.book import SIZES, Settings, compose
+from kafka_libro.reader import read
+from manuscripts import WD_BREAK, Document, from_markdown, novel, paragraph, save
+from pdf import Pdf
+
+
+def make(docx: bytes, **settings):
+    book = compose(read(docx), Settings(**settings))
+    return book, Pdf(book.pdf)
+
+
+@pytest.fixture(scope="module")
+def sample():
+    return make(novel(chapters=4, paragraphs=15))
+
+
+# ── Page ────────────────────────────────────────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize("size,trim", [("a5", (148, 210)), ("novel", (140, 210)), ("large", (170, 240))])
+def test_every_page_has_the_chosen_size_and_3_mm_of_bleed(size, trim):
+    _, pdf = make(novel(chapters=1), size=size)
+    for index in range(len(pdf.pages)):
+        assert pdf.box("/TrimBox", index) == trim
+        assert pdf.box("/BleedBox", index) == pdf.box("/MediaBox", index) == (trim[0] + 6, trim[1] + 6)
+
+
+def test_the_a5_book_uses_the_measures_of_kafka():
+    assert SIZES["a5"].margins == {"top": "20mm", "bottom": "24mm", "inner": "20mm", "outer": "18mm"}
+
+
+def test_an_unknown_size_is_refused():
+    with pytest.raises(ValueError):
+        Settings(size="postal")
+
+
+def test_the_wide_margin_is_on_the_binding_side(sample):
+    _, pdf = sample
+    recto, verso = pdf.text_edges(4), pdf.text_edges(3)
+    assert recto[0] == pytest.approx(20, abs=0.6) and recto[2] == pytest.approx(18, abs=0.6)
+    assert verso[0] == pytest.approx(18, abs=0.6) and verso[2] == pytest.approx(20, abs=0.6)
+
+
+@pytest.mark.parametrize("size", SIZES)
+def test_nothing_comes_near_the_cut(size):
+    _, pdf = make(novel(), size=size)
+    for index, text in enumerate(pdf.pages):
+        if text.strip():
+            assert min(pdf.text_edges(index)) > 8, f"page {index + 1}"
+
+
+# ── Chapters ────────────────────────────────────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize("paragraphs", range(5, 13))
+def test_chapters_open_on_an_odd_page_whatever_their_length(paragraphs):
+    book, pdf = make(novel(chapters=4, paragraphs=paragraphs))
+    pages = [page for _, page in book.chapters]
+    assert all(page % 2 for page in pages) and pages == sorted(set(pages)) and len(pages) == 4
+    assert all(title in pdf.pages[page - 1] for title, page in book.chapters)
+
+
+def test_blank_pages_are_really_blank():
+    blank = 0
+    for paragraphs in (6, 9, 12):
+        book, pdf = make(novel(chapters=3, paragraphs=paragraphs))
+        for _, page in book.chapters[1:]:
+            before = pdf.pages[page - 2].strip()
+            blank += not before
+            assert before == "" or len(before) > 60, f"page {page - 1} only shows {before!r}"
+    assert blank, "the samples must produce at least one blank page"
+
+
+def test_the_book_has_an_even_number_of_pages():
+    assert {len(make(novel(chapters=1, paragraphs=n))[1].pages) % 2 for n in (1, 8, 14)} == {0}
+
+
+def test_running_heads_and_folios(sample):
+    book, pdf = sample
+    opening = book.chapters[1][1]
+    title = "Capítulo de prueba 2"
+    assert pdf.pages[opening - 1].count("La casa del faro") == 0 and pdf.pages[opening - 1].count(title) == 1
+    verso, recto = pdf.pages[opening], pdf.pages[opening + 1]
+    assert "La casa del faro" in verso and title not in verso
+    assert title in recto and "La casa del faro" not in recto
+    for number in (opening, opening + 1, opening + 2):
+        assert pdf.folio(number - 1) == str(number)
+
+
+def test_the_title_page_has_no_head_or_folio(sample):
+    _, pdf = sample
+    assert sorted(pdf.pages[0].split("\n")) == ["La casa del faro", "Nora Villalba"]
+    assert pdf.pages[1].strip() == ""
+
+
+def test_the_settings_win_over_the_file_and_credits_go_on_page_two():
+    _, pdf = make(novel(chapters=1), title="Otro título", author="Otra persona", credits="© 2027 Otra persona\nISBN pendiente")
+    assert "Otro título" in pdf.pages[0] and "Otra persona" in pdf.pages[0] and "La casa del faro" not in pdf.pages[0]
+    assert pdf.pages[1].strip().split("\n") == ["© 2027 Otra persona", "ISBN pendiente"]
+
+
+def test_a_chapter_that_was_not_one_joins_the_one_before():
+    book, pdf = make(novel(chapters=3), not_chapters=frozenset({1}))
+    assert [title for title, _ in book.chapters] == ["Capítulo de prueba 1", "Capítulo de prueba 3"]
+    assert "Capítulo de prueba 2" in pdf.words()
+
+
+def test_front_matter_comes_before_the_first_chapter():
+    book, pdf = make(from_markdown("Para Inés, que contaba escalones.\n\n# Uno\n\nTexto."))
+    assert pdf.page_of("Para Inés, que contaba escalones.") == 3 and book.chapters[0][1] == 5
+
+
+# ── Text ────────────────────────────────────────────────────────────────────────────────────────────
+
+
+def test_a_note_sits_on_the_page_that_calls_it(sample):
+    _, pdf = sample
+    for n in range(1, 5):
+        page = pdf.page_of(f"Nota de la prueba número {n}")
+        assert page and page == pdf.page_of(f"nota {n}.")
+
+
+def test_notes_are_numbered_again_in_each_chapter(sample):
+    _, pdf = sample
+    for n in (1, 2, 3, 4):
+        assert re.search(r"1\. ?Nota de la prueba", pdf.pages[pdf.page_of(f"Nota de la prueba número {n}") - 1])
+
+
+def test_no_word_is_lost_between_word_and_the_pdf(sample):
+    manuscript = read(novel(chapters=4, paragraphs=15))
+    _, pdf = sample
+    flat = re.sub(r"\s+", " ", pdf.words())
+    missing = {w for w in re.findall(r"\w{4,}", manuscript.text) if w not in flat}
+    assert not missing
+
+
+def test_a_stanza_is_not_split_between_pages():
+    doc = Document()
+    doc.add_heading("Poemas", 1)
+    for n in range(14):
+        p = doc.add_paragraph(f"Primero {n}")
+        for line in (f"segundo {n}", f"tercero {n}", f"cuarto {n}"):
+            p.add_run().add_break(WD_BREAK.LINE)
+            p.add_run(line)
+    _, pdf = make(save(doc))
+    assert len(pdf.pages) > 4
+    for n in range(14):
+        assert len({pdf.page_of(f"{w} {n}\n") or pdf.page_of(f"{w} {n}") for w in ("Primero", "cuarto")}) == 1
+
+
+def test_the_text_of_the_author_is_never_markup():
+    hostile = '<script>alert(1)</script> & <img src="http://example.com/x.png"> </section>'
+    doc = Document()
+    doc.add_heading("Uno", 1)
+    doc.add_paragraph(hostile)
+    _, pdf = make(save(doc), title="<b>Título</b>")
+    assert re.sub(r"\s+", "", hostile) in re.sub(r"\s+", "", pdf.words())
+    assert "<b>Título</b>" in pdf.pages[0]
+
+
+def test_letters_that_the_typeface_lacks_are_reported():
+    doc = Document()
+    doc.add_paragraph("Una palabra en griego: λόγος, y otra en español: ñandú.")
+    book, _ = make(save(doc))
+    assert "missing-letters" in book.warnings
+    assert "missing-letters" not in make(novel(chapters=1))[0].warnings
+
+
+# ── Printer ─────────────────────────────────────────────────────────────────────────────────────────
+
+
+def test_everything_prints_in_pure_black(sample):
+    _, pdf = sample
+    assert set(pdf.ink()) == {("/DeviceCMYK", "0", "0", "0", "1")}
+
+
+def test_only_the_typefaces_of_kafka_and_all_inside_the_file(sample):
+    _, pdf = sample
+    fonts = pdf.fonts()
+    assert fonts and all(fonts.values()), fonts
+    assert all(re.match(r"(Literata|Inter)", name) for name in fonts), fonts
+
+
+def test_the_file_declares_pdf_x4_with_its_printing_condition(sample):
+    _, pdf = sample
+    root = pdf.raw.Root
+    intent = root.OutputIntents[0]
+    assert intent.S == "/GTS_PDFX" and intent.OutputConditionIdentifier and intent.DestOutputProfile.N == 4
+    assert b"PDF/X-4" in root.Metadata.read_bytes()
+    assert pdf.raw.docinfo["/Trapped"] == "/False" and pdf.raw.trailer.ID
+    assert not any("/Annots" in page.obj for page in pdf.raw.pages)
+
+
+def test_the_file_carries_the_title_and_the_author_and_nothing_about_the_machine(sample):
+    _, pdf = sample
+    assert str(pdf.raw.docinfo["/Title"]) == "La casa del faro" and str(pdf.raw.docinfo["/Author"]) == "Nora Villalba"
+    assert not {"/Creator", "/Keywords", "/Subject"} & set(pdf.raw.docinfo.keys())
+
+
+# ── What the eye caught ─────────────────────────────────────────────────────────────────────────────
+
+
+def test_the_title_page_is_centred_on_the_text(sample):
+    _, pdf = sample
+    for line in ("Nora Villalba", "La casa del faro"):
+        left, _, right, _ = pdf.edges_of(0, line)
+        assert (left - 20) == pytest.approx(right - 18, abs=0.6), line
+
+
+def test_the_credits_sit_at_the_foot_of_the_page():
+    _, pdf = make(novel(chapters=1), credits="© 2027 Nora Villalba\nPrimera edición")
+    first, last = pdf.edges_of(1, "© 2027 Nora Villalba"), pdf.edges_of(1, "Primera edición")
+    assert last[1] < 32 and first[0] == pytest.approx(last[0], abs=0.4)
+
+
+def test_there_is_air_between_the_title_of_a_chapter_and_its_text(sample):
+    book, pdf = sample
+    page = book.chapters[1][1] - 1
+    title, text = pdf.edges_of(page, "Capítulo de prueba 2"), pdf.edges_of(page, "de piedra")
+    first_line = max(pdf.edges_of(page, word)[1] for word in ("hermano contaba",))
+    assert title[1] - first_line > 14, "at least two lines of the grid"
+    assert text
+
+
+def test_a_scene_break_shows_its_mark_and_a_pause_leaves_a_line():
+    doc = Document()
+    doc.add_heading("Uno", 1)
+    for text in (paragraph(0), "***", "Alfa " + paragraph(1), "", "Beta " + paragraph(2), "Gamma " + paragraph(3), "Delta " + paragraph(0), "Épsilon " + paragraph(1)):
+        doc.add_paragraph(text)
+    _, pdf = make(save(doc))
+    assert "* * *" in pdf.words()
+    assert pdf.gap_above("Beta") > 1.8 * pdf.gap_above("Gamma")

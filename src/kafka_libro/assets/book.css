@@ -1,0 +1,79 @@
+/* The inside of a book. Sizes and margins come from book.py; type and rhythm, from the print tokens of Kafka (kafka-print.json).
+   One ink: everything is device-cmyk(0 0 0 1), so the text never turns into four overlapping plates. */
+
+@color-profile device-cmyk { src: url('kafka-libro:color/FOGRA39L_coated.icc'); components: c, m, y, k; }
+
+/* Two files per style: Latin, and Extended Latin for the rest of Europe. */
+@font-face { font-family: Literata; src: url('kafka-libro:fonts/literata-latin-ext-opsz-normal.woff2'); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: Literata; src: url('kafka-libro:fonts/literata-latin-opsz-normal.woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212; }
+@font-face { font-family: Literata; font-style: italic; src: url('kafka-libro:fonts/literata-latin-ext-opsz-italic.woff2'); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: Literata; font-style: italic; src: url('kafka-libro:fonts/literata-latin-opsz-italic.woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212; }
+@font-face { font-family: Inter; src: url('kafka-libro:fonts/inter-latin-ext-opsz-normal.woff2'); unicode-range: U+0100-02BA, U+1E00-1E9F, U+1EF2-1EFF; }
+@font-face { font-family: Inter; src: url('kafka-libro:fonts/inter-latin-opsz-normal.woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02C6, U+02DC, U+2000-206F, U+20AC, U+2122; }
+
+* { color: device-cmyk(0 0 0 1); }
+
+html { hyphens: auto; hyphenate-limit-chars: 6 3 3; hyphenate-character: '-'; /* Literata has no U+2010 */ }
+body { margin: 0; font: 400 var(--type-body) / var(--leading-body) Literata; orphans: 2; widows: 2; }
+
+/* ── Page furniture ─────────────────────────────────────────────────────────────────────────────────
+   `first` takes the first value set on the page. A chapter opens by setting it empty, and only then to its title: the opening
+   page has no head and the ones after it do. */
+@page {
+  @footnote { border-top: 0.5pt solid device-cmyk(0 0 0 1); padding-top: 6pt; margin-top: var(--leading-body); }
+}
+@page :left {
+  @top-left { content: string(verso, first); vertical-align: bottom; padding-bottom: var(--leading-body); font: 600 8pt / 12.75pt Inter; color: device-cmyk(0 0 0 1); white-space: nowrap; }
+  @bottom-left { content: counter(page); font: 500 8pt / 12.75pt Inter; color: device-cmyk(0 0 0 1); }
+}
+@page :right {
+  @top-right { content: string(recto, first); vertical-align: bottom; padding-bottom: var(--leading-body); font: 600 8pt / 12.75pt Inter; color: device-cmyk(0 0 0 1); white-space: nowrap; }
+  @bottom-right { content: counter(page); font: 500 8pt / 12.75pt Inter; color: device-cmyk(0 0 0 1); }
+}
+@page :blank { @top-left { content: none !important; } @bottom-left { content: none !important; } @top-right { content: none !important; } @bottom-right { content: none !important; } }
+@page front:left { @top-left { content: none; } @bottom-left { content: none; } }
+@page front:right { @top-right { content: none; } @bottom-right { content: none; } }
+
+/* ── Front matter ────────────────────────────────────────────────────────────────────────────────── */
+.title-page, .credits, .front { page: front; }
+.title-page { break-after: left; text-align: center; hyphens: manual; }
+.title-page p { margin: 0; text-align: center; font-size: var(--type-lead); line-height: var(--leading-lead); }
+.title-page h1 { margin: 55mm 0 0; font: 700 var(--type-title) / var(--leading-title) Literata; letter-spacing: -0.01em; }
+.credits { display: flex; flex-direction: column; justify-content: flex-end; height: calc(var(--text-height) - 1mm); font-size: var(--type-footnote); line-height: var(--leading-footnote); hyphens: manual; }
+.credits p { margin: 0; min-height: var(--leading-footnote); text-align: left; text-indent: 0; }
+.front { break-before: right; padding-top: calc(var(--leading-body) * 8); }
+
+/* ── Chapter ─────────────────────────────────────────────────────────────────────────────────────── */
+.chapter { break-before: right; counter-reset: footnote; }
+.opening { string-set: recto '', verso ''; padding: calc(var(--leading-body) * 8) 0 calc(var(--leading-body) * 2); break-after: avoid; }
+.opening h2 { margin: 0; font: 700 var(--type-heading-lg) / var(--leading-heading-lg) Literata; letter-spacing: -0.01em; hyphens: manual; }
+.heads { height: 0; overflow: hidden; }
+.ending { break-before: left; page: front; height: 1mm; }
+
+p { margin: 0; text-align: justify; }
+p + p { text-indent: 1.5em; }
+h3 { margin: var(--leading-body) 0 0; font: 700 var(--type-heading) / var(--leading-heading) Literata; hyphens: manual; break-after: avoid; }
+.first { text-indent: 0; }
+.cap { float: left; padding-right: 3pt; margin-top: 3pt; font-size: 53pt; line-height: 42pt; font-weight: 700; }
+.scene { margin: var(--leading-body) 0; text-align: center; text-indent: 0; break-after: avoid; }
+.pause { height: var(--leading-body); }
+.stanza { margin: var(--leading-body) 0; padding-left: 1.5em; break-inside: avoid; hyphens: manual; }
+.stanza p { padding-left: 1.5em; text-indent: -1.5em; text-align: left; }
+blockquote { margin: var(--leading-body) 0; padding: 0 1.5em; }
+ul, ol { margin: var(--leading-body) 0; padding-left: 1.5em; }
+table { width: 100%; margin: var(--leading-body) 0; border-collapse: collapse; }
+td { padding: 2pt 6pt 2pt 0; border-bottom: 0.5pt solid device-cmyk(0 0 0 1); vertical-align: top; }
+td p { text-align: left; }
+
+.italic { font-style: italic; }
+.bold { font-weight: 700; }
+.underline { text-decoration: underline; }
+.strikeout { text-decoration: line-through; }
+.small-caps { font-variant-caps: small-caps; }
+.superscript { vertical-align: super; font-size: 70%; line-height: 0; }
+.subscript { vertical-align: sub; font-size: 70%; line-height: 0; }
+
+/* ── Notes ───────────────────────────────────────────────────────────────────────────────────────── */
+.note { float: footnote; font-size: var(--type-footnote); line-height: var(--leading-footnote); font-weight: 400; font-style: normal; text-align: left; text-indent: 0; }
+.note::footnote-call { font-variant-position: normal; font-size: 70%; line-height: 0; vertical-align: super; font-weight: 400; font-style: normal; }
+.note::footnote-marker { content: counter(footnote) '. '; }

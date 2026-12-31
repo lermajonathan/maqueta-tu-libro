@@ -14,7 +14,7 @@ class Inline:
 
 @dataclass(frozen=True)
 class Block:
-    """`kind`: paragraph, stanza, subheading, scene-break, quote, bullets, numbers or table."""
+    """`kind`: paragraph, stanza, subheading, scene-break (a mark), pause (a blank line), quote, bullets, numbers or table."""
     kind: str
     inlines: tuple[Inline, ...] = ()
     lines: tuple[tuple[Inline, ...], ...] = ()  # stanza

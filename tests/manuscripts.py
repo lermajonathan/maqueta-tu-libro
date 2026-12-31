@@ -37,7 +37,7 @@ def novel(chapters: int = 3, paragraphs: int = 12) -> bytes:
             text = paragraph(c + p)
             if p == 1:
                 notes.append(f"[^{c + 1}]: Nota de la prueba número {c + 1}, con una palabra en *cursiva*.\n")
-                text += f"[^{c + 1}]"
+                text += f" Aquí se llama a la nota {c + 1}.[^{c + 1}]"
             parts.append(text + "\n")
     return from_markdown("\n".join(parts + notes))
 
