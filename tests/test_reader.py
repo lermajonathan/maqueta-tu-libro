@@ -227,3 +227,17 @@ def test_a_poem_typed_line_by_line_becomes_stanzas():
 
 def test_a_short_dialogue_is_not_a_poem():
     assert set(kinds(written("—¿Vienes?", "—No.", "—¿Por qué?", "—Porque es marzo.", "—Ya."))) == {"paragraph"}
+
+
+def test_a_list_keeps_its_numbers_when_the_file_splits_it():
+    book = read(from_markdown("# Uno\n\nTexto.\n\n1. Alfa.\n2. Beta.\n\nCorte.\n\n3. Gamma.\n4. Delta."))
+    lists = [b for b in book.chapters[0].blocks if b.kind == "numbers"]
+    assert [(b.start, len(b.items)) for b in lists] == [(1, 2), (3, 2)]
+
+
+def test_neighbouring_pieces_of_a_list_are_one_list():
+    """LibreOffice writes each item as a list of its own."""
+    from kafka_libro.manuscript import Block
+    from kafka_libro.reader import _join_lists
+    pieces = [Block("numbers", items=((),)), Block("numbers", items=((),)), Block("paragraph"), Block("numbers", items=((),))]
+    assert [(b.kind, len(b.items)) for b in _join_lists(pieces)] == [("numbers", 2), ("paragraph", 0), ("numbers", 1)]

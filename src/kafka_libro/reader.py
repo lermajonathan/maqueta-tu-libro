@@ -168,8 +168,9 @@ def _blocks(nodes: list[dict], warnings: set[str]) -> list[Block]:
         elif kind == "Div":
             out += _blocks(content[1], warnings)
         elif kind in ("BulletList", "OrderedList"):
-            items = content if kind == "BulletList" else content[1]
-            out.append(Block("bullets" if kind == "BulletList" else "numbers", items=tuple(tuple(_unlevel(_blocks(i, warnings))) for i in items)))
+            numbered = kind == "OrderedList"
+            items = tuple(tuple(_unlevel(_blocks(i, warnings))) for i in (content[1] if numbered else content))
+            out.append(Block("numbers", items=items, start=content[0][0]) if numbered else Block("bullets", items=items))
         elif kind == "LineBlock":
             out.append(Block("stanza", lines=tuple(_inlines(line, warnings) for line in content)))
         elif kind == "CodeBlock":
@@ -179,6 +180,17 @@ def _blocks(nodes: list[dict], warnings: set[str]) -> list[Block]:
             out.append(Block("table", rows=_rows(content, warnings)))
         elif kind == "Figure":
             out += _blocks(content[2], warnings)
+    return _join_lists(out)
+
+
+def _join_lists(blocks: list[Block]) -> list[Block]:
+    """Some programs write each item as a list of its own: neighbours of the same kind are one list."""
+    out: list[Block] = []
+    for block in blocks:
+        if out and block.kind == out[-1].kind and block.kind in ("bullets", "numbers"):
+            out[-1] = replace(out[-1], items=(*out[-1].items, *block.items))
+        else:
+            out.append(block)
     return out
 
 

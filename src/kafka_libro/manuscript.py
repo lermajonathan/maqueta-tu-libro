@@ -20,6 +20,7 @@ class Block:
     lines: tuple[tuple[Inline, ...], ...] = ()  # stanza
     blocks: tuple["Block", ...] = ()  # quote
     items: tuple[tuple["Block", ...], ...] = ()  # bullets, numbers
+    start: int = 1  # numbers
     rows: tuple[tuple[tuple["Block", ...], ...], ...] = ()  # table
 
 

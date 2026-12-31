@@ -145,8 +145,8 @@ def _block(block: Block) -> str:
         case "quote":
             return f"<blockquote>{_flow(block.blocks)}</blockquote>"
         case "bullets" | "numbers":
-            tag = "ul" if block.kind == "bullets" else "ol"
-            return f"<{tag}>" + "".join(f"<li>{_flow(item)}</li>" for item in block.items) + f"</{tag}>"
+            tag, start = ("ul", "") if block.kind == "bullets" else ("ol", f' style="counter-reset: list-item {block.start - 1}"')
+            return f"<{tag}{start}>" + "".join(f"<li>{_flow(item)}</li>" for item in block.items) + f"</{tag}>"
         case "table":
             rows = ("".join(f"<td>{_flow(cell)}</td>" for cell in row) for row in block.rows)
             return "<table>" + "".join(f"<tr>{row}</tr>" for row in rows) + "</table>"

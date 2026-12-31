@@ -235,3 +235,10 @@ def test_a_scene_break_shows_its_mark_and_a_pause_leaves_a_line():
     _, pdf = make(save(doc))
     assert "* * *" in pdf.words()
     assert pdf.gap_above("Beta") > 1.8 * pdf.gap_above("Gamma")
+
+
+def test_a_list_that_goes_on_after_a_paragraph_goes_on_counting():
+    _, pdf = make(from_markdown("# Uno\n\nTexto.\n\n1. Alfa.\n2. Beta.\n\nCorte.\n\n3. Gamma.\n4. Delta."))
+    page = pdf.page_of("Gamma") - 1
+    for number, item in (("1. ", "Alfa"), ("2. ", "Beta"), ("3. ", "Gamma"), ("4. ", "Delta")):
+        assert pdf.edges_of(page, number)[1] == pytest.approx(pdf.edges_of(page, item)[1], abs=0.5), item
