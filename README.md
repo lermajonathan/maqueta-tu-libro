@@ -2,7 +2,7 @@
 
 Convierte un manuscrito de Word en el interior de un libro, en PDF para imprenta. Usa la tipografía y las medidas de impresión de [Kafka DS](https://kafka-ds.jonathanlerma.com).
 
-> En construcción. El motor, el servidor y las pantallas ya funcionan; falta publicarlo y la prueba con una imprenta.
+> Publicado en [maqueta-tu-libro.jonathanlerma.com](https://maqueta-tu-libro.jonathanlerma.com). Falta la prueba con una imprenta.
 
 ## Qué hace
 
