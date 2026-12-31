@@ -24,6 +24,7 @@ body { margin: 0; font-optical-sizing: auto; }
 
 /* ── Upload ── */
 .notice { margin-block-start: var(--kafka-space-32); }
+.choices { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--kafka-space-12) var(--kafka-space-24); }
 .upload { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: var(--kafka-space-24); margin-block-start: var(--kafka-space-32); }
 .drop { gap: var(--kafka-space-20); }
 .drop, .drop > :has(.kafka-dropzone), .drop > * > :has(> .kafka-dropzone) { display: flex; flex: 1; flex-direction: column; } /* as tall as the panel beside it */

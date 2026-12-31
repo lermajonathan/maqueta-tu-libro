@@ -6,6 +6,7 @@ import { Footer } from './frame'
 import { usePdf, type OpenPdf } from './open-pdf'
 import { Review } from './review'
 import { Upload } from './upload'
+import { useNewVersion, type Version } from './version'
 
 declare const THEME_KEY: string
 
@@ -19,7 +20,7 @@ const LABELS = {
 const STEPS = { subir: 'Sube tu Word', revisar: 'Así se ve tu libro', descargar: 'Tu libro está listo' }
 type Step = keyof typeof STEPS
 
-export function App({ maker, openPdf }: { maker: Bookmaker; openPdf: OpenPdf }) {
+export function App({ maker, openPdf, version }: { maker: Bookmaker; openPdf: OpenPdf; version: Version }) {
   const state = useSyncExternalStore(maker.subscribe, maker.state)
   const { book } = state
   const pdf = usePdf(openPdf, book?.pdf)
@@ -33,6 +34,7 @@ export function App({ maker, openPdf }: { maker: Bookmaker; openPdf: OpenPdf }) 
     hadBook.current = Boolean(book)
   }, [book])
   useArrival(step)
+  const outdated = useNewVersion(version, step === 'subir' && !state.working, !state.file)
   useAskBeforeLeaving(Boolean(book) && saved !== book?.pdf)
 
   return (
@@ -40,7 +42,7 @@ export function App({ maker, openPdf }: { maker: Bookmaker; openPdf: OpenPdf }) 
       <ThemeProvider storageKey={THEME_KEY}>
         <SkipLink href="#contenido" />
         <div className="screen">
-          {step === 'subir' && <Upload maker={maker} state={state} />}
+          {step === 'subir' && <Upload maker={maker} state={state} onUpdate={outdated ? version.reload : undefined} />}
           {step === 'revisar' && <Review maker={maker} state={state} book={book!} pdf={pdf} onDone={() => goTo('descargar')} />}
           {step === 'descargar' && <Download book={book!} size={state.settings.size} pdf={pdf} onSaved={() => setSaved(book!.pdf)} onRestart={maker.close} />}
           <Footer />

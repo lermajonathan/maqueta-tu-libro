@@ -111,6 +111,38 @@ test('a page that stands alone is in the middle, not to one side', async ({ page
   expect(Math.abs((await middle('Página 2')).width - alone.width)).toBeLessThan(2) // the same size as in the open book
 })
 
+/** From now on the server answers with a page that names another program, but for the navigations: those still work. */
+const publish = (page: Page) => page.route((url) => url.pathname === '/', async (route) => {
+  if (route.request().isNavigationRequest()) return route.continue()
+  const answer = await route.fetch()
+  await route.fulfill({ response: answer, body: (await answer.text()).replace(/index-[\w-]+\.js/, 'index-NEW.js') })
+})
+const comeBack = (page: Page) => page.evaluate(() => { window.dispatchEvent(new Event('focus')) })
+
+test('a page that was left open changes to the new version by itself', async ({ page }) => {
+  await page.goto('/')
+  const visits: string[] = []
+  page.on('request', (request) => { if (request.isNavigationRequest()) visits.push(request.url()) })
+  const asked = page.waitForResponse((answer) => new URL(answer.url()).pathname === '/')
+  await comeBack(page)
+  await asked
+  expect(visits).toEqual([]) // the same version: nothing changes
+  await publish(page)
+  await comeBack(page)
+  await expect.poll(() => visits.length).toBe(1)
+  await title(page, 'Sube tu Word y llévate el interior de tu libro')
+})
+
+test('with a book open, the new version waits for the person', async ({ page }) => {
+  await review(page)
+  await publish(page)
+  await page.getByRole('link', { name: 'Cambiar archivo' }).click()
+  await expect(page.getByText('Hay una versión nueva de esta página')).toBeVisible()
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([])
+  await page.getByRole('link', { name: 'Volver a tu libro' }).click()
+  await title(page, 'Así se ve tu libro')
+})
+
 test('nothing is stored in the browser but the theme', async ({ page, context }) => {
   await review(page)
   await finish(page)
