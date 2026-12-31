@@ -4,8 +4,8 @@ import zipfile
 
 import pytest
 
-from kafka_libro.manuscript import plain_text
-from kafka_libro.reader import InvalidManuscript, read
+from maqueta_tu_libro.manuscript import plain_text
+from maqueta_tu_libro.reader import InvalidManuscript, read
 from manuscripts import WD_BREAK, Document, from_markdown, novel, paragraph, save
 
 
@@ -237,7 +237,7 @@ def test_a_list_keeps_its_numbers_when_the_file_splits_it():
 
 def test_neighbouring_pieces_of_a_list_are_one_list():
     """LibreOffice writes each item as a list of its own."""
-    from kafka_libro.manuscript import Block
-    from kafka_libro.reader import _join_lists
+    from maqueta_tu_libro.manuscript import Block
+    from maqueta_tu_libro.reader import _join_lists
     pieces = [Block("numbers", items=((),)), Block("numbers", items=((),)), Block("paragraph"), Block("numbers", items=((),))]
     assert [(b.kind, len(b.items)) for b in _join_lists(pieces)] == [("numbers", 2), ("paragraph", 0), ("numbers", 1)]

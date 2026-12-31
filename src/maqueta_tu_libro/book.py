@@ -14,7 +14,7 @@ from weasyprint.urls import URLFetcher, URLFetcherResponse
 from .manuscript import Block, Chapter, Inline, Manuscript, plain_text
 
 ASSETS = files(__package__) / "assets"
-SCHEME = "kafka-libro:"
+SCHEME = "maqueta-tu-libro:"
 TOKENS = json.loads((ASSETS / "kafka-print.json").read_text())["tokens"]
 BLEED = TOKENS["print.bleed"]
 

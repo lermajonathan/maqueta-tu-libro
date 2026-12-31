@@ -1,4 +1,4 @@
-# De Word a libro
+# Maqueta tu libro
 
 Convierte un manuscrito de Word en el interior de un libro, en PDF para imprenta. Usa la tipografía y las medidas de impresión de [Kafka DS](https://kafka-ds.jonathanlerma.com).
 
@@ -32,8 +32,8 @@ pytest
 
 ```python
 from pathlib import Path
-from kafka_libro.book import Settings, compose
-from kafka_libro.reader import read
+from maqueta_tu_libro.book import Settings, compose
+from maqueta_tu_libro.reader import read
 
 libro = compose(read(Path("manuscrito.docx").read_bytes()), Settings(size="a5"))
 Path("libro.pdf").write_bytes(libro.pdf)

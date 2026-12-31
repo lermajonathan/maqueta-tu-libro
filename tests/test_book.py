@@ -3,8 +3,8 @@ import re
 
 import pytest
 
-from kafka_libro.book import SIZES, Settings, compose
-from kafka_libro.reader import read
+from maqueta_tu_libro.book import SIZES, Settings, compose
+from maqueta_tu_libro.reader import read
 from manuscripts import WD_BREAK, Document, from_markdown, novel, paragraph, save
 from pdf import Pdf
 
