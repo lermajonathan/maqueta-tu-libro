@@ -20,6 +20,8 @@ ASSETS = files(__package__) / "assets"
 SCHEME = "maqueta-tu-libro:"
 TOKENS = json.loads((ASSETS / "kafka-print.json").read_text())["tokens"]
 BLEED = TOKENS["print.bleed"]
+PX_PER_PT = 96 / 72
+LINES_BESIDE_THE_LETTER = 2  # with fewer, the large letter of a chapter would stand almost alone
 
 
 @dataclass(frozen=True)
@@ -62,7 +64,7 @@ def compose(manuscript: Manuscript, settings: Settings = Settings()) -> Book:
     chapters = _join(manuscript.chapters, settings.not_chapters)
     title, author = settings.title or manuscript.title, settings.author or manuscript.author
     size = SIZES[settings.size]
-    markup = _document(title, author, settings.credits, manuscript.front, chapters)
+    markup = _document(title, author, settings.credits, manuscript.front, chapters, _with_large_letter(chapters, size))
 
     document = _render(markup, size)
     if len(document.pages) % 2:
@@ -95,10 +97,35 @@ def _join(chapters: tuple[Chapter, ...], not_chapters: frozenset[int]) -> list[C
     return out
 
 
+# ── The large letter ────────────────────────────────────────────────────────────────────────────────
+
+
+def _with_large_letter(chapters: list[Chapter], size: Size) -> frozenset[int]:
+    """The chapters whose first paragraph has enough lines to go beside the large letter. How many it takes is only known once
+    it is laid out, so the first paragraphs are laid out apart, without the room that book.css keeps for the letter."""
+    first = {n: _flow(c.blocks[:1], drop_cap=True) for n, c in enumerate(chapters) if c.blocks and _starts_with_letter(c.blocks[0])}
+    if not first:
+        return frozenset()
+    trial = "".join(f'<section style="break-before: page"><div id="top-{n}">{p}</div><div id="foot-{n}"></div></section>' for n, p in first.items())
+    places = {name: (number, y) for number, page in enumerate(_render(f'<html lang="es"><style>.beside-cap {{ min-height: 0 }}</style><body>{trial}</body></html>', size).pages) for name, (_, y, *_) in page.anchors.items()}
+    return frozenset(n for n in first if _lines_between(places[f"top-{n}"], places[f"foot-{n}"]) >= LINES_BESIDE_THE_LETTER)
+
+
+def _lines_between(top: tuple[int, float], foot: tuple[int, float]) -> float:
+    if top[0] != foot[0]:
+        return float("inf")  # it goes on to another page
+    return round((foot[1] - top[1]) / (float(TOKENS["physical.leading.body"].removesuffix("pt")) * PX_PER_PT))
+
+
+def _starts_with_letter(block: Block) -> bool:
+    head = block.inlines[0] if block.kind == "paragraph" and block.inlines else None
+    return bool(head and head.kind == "text" and head.text[:1].isalpha())
+
+
 # ── Markup ──────────────────────────────────────────────────────────────────────────────────────────
 
 
-def _document(title: str, author: str, credits: str, front: tuple[Block, ...], chapters: list[Chapter]) -> str:
+def _document(title: str, author: str, credits: str, front: tuple[Block, ...], chapters: list[Chapter], large_letter: frozenset[int]) -> str:
     credit_lines = "".join(f"<p>{escape(line)}</p>" for line in credits.splitlines())
     parts = [
         f'<!doctype html><html lang="es"><head><meta charset="utf-8"><title>{escape(title)}</title><meta name="author" content="{escape(author)}"></head><body>',
@@ -107,15 +134,15 @@ def _document(title: str, author: str, credits: str, front: tuple[Block, ...], c
     ]
     if front:
         parts.append(f'<section class="front">{_flow(front)}</section>')
-    parts += [_chapter(n, c, title) for n, c in enumerate(chapters)]
+    parts += [_chapter(n, c, title, n in large_letter) for n, c in enumerate(chapters)]
     return "".join(parts) + "</body></html>"
 
 
-def _chapter(number: int, chapter: Chapter, book_title: str) -> str:
+def _chapter(number: int, chapter: Chapter, book_title: str, large_letter: bool) -> str:
     heading = f"<h2>{_text(chapter.title)}</h2>" if chapter.title else ""
     recto = chapter.title_text or book_title
     heads = f'<div class="heads" style="string-set: verso {_css_string(book_title)}, recto {_css_string(recto)}"></div>'
-    return f'<section class="chapter"><header class="opening" id="chapter-{number}">{heading}</header>{heads}{_flow(chapter.blocks, drop_cap=True)}</section>'
+    return f'<section class="chapter"><header class="opening" id="chapter-{number}">{heading}</header>{heads}{_flow(chapter.blocks, drop_cap=large_letter)}</section>'
 
 
 def _css_string(text: str) -> str:
@@ -128,16 +155,16 @@ def _flow(blocks: Iterable[Block], drop_cap: bool = False) -> str:
     out, previous = [], None
     for block in blocks:
         first = previous != "paragraph"
-        out.append(_paragraph(block.inlines, first, drop_cap and previous is None) if block.kind == "paragraph" else _block(block))
+        out.append(_paragraph(block.inlines, first, drop_cap and previous is None and _starts_with_letter(block)) if block.kind == "paragraph" else _block(block))
         previous = block.kind
     return "".join(out)
 
 
 def _paragraph(inlines: tuple[Inline, ...], first: bool, drop_cap: bool) -> str:
-    head = inlines[0] if inlines else None
-    if drop_cap and head and head.kind == "text" and head.text[:1].isalpha():
-        rest = (replace(head, text=head.text[1:]), *inlines[1:])
-        return f'<p class="first"><span class="cap">{escape(head.text[0])}</span>{_text(rest)}</p>'
+    if drop_cap:
+        head, *others = inlines
+        rest = (replace(head, text=head.text[1:]), *others)
+        return f'<p class="first beside-cap"><span class="cap">{escape(head.text[0])}</span>{_text(rest)}</p>'
     return f"<p{' class=first' if first else ''}>{_text(inlines)}</p>"
 
 

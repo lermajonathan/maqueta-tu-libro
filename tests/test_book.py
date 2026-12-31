@@ -248,6 +248,32 @@ def test_the_credits_sit_at_the_foot_of_the_page():
     assert last[1] < 32 and first[0] == pytest.approx(last[0], abs=0.4)
 
 
+CAP_INDENT = 1.5 * 10.5 / 72 * 25.4  # the indent of a paragraph, in mm
+
+
+def openings(words: range) -> bytes:
+    """One chapter for each length of the first paragraph. All of them start with a K, a letter that is nowhere else."""
+    text = ("Kilos " + paragraph(0, 8).lower()).replace(".", "").split()
+    return from_markdown("\n\n".join(f"# Capítulo {n}\n\n{' '.join(text[:n])}.\n\nBeta{n}z {paragraph(1)}" for n in words))
+
+
+@pytest.mark.parametrize("size", SIZES)
+def test_the_large_letter_never_pushes_the_second_paragraph(size):
+    """From two lines on, the first paragraph has the letter and keeps its three lines of room; with only one it goes without it."""
+    lengths = range(1, 46)
+    book, pdf = make(openings(lengths), size=size)
+    margin, tall = (float(mm.removesuffix("mm")) for mm in (SIZES[size].margins["inner"], SIZES[size].height))
+    grid, seen = 17 / 72 * 25.4, []
+    for n, (_, page) in zip(lengths, book.chapters, strict=True):
+        letter, text, second = (pdf.edges_of(page - 1, words) for words in ("K", "ilos", f"Beta{n}z"))
+        assert second[0] == pytest.approx(margin + CAP_INDENT, abs=0.5), f"first paragraph of {n} words"
+        seen.append((tall - letter[1] - letter[3] > 8, round((text[1] - second[1]) / grid)))  # has it, lines down to the second one
+    without, with_letter = [lines for has, lines in seen if not has], [lines for has, lines in seen if has]
+    assert [has for has, _ in seen] == sorted(has for has, _ in seen), "from the first length that has room, all of them have it"
+    assert without and set(without) == {1}, "one line, and the second paragraph right under it"
+    assert with_letter.count(3) > 8 and sorted(set(with_letter)) == list(range(3, max(with_letter) + 1)), "never less than three lines"
+
+
 def test_there_is_air_between_the_title_of_a_chapter_and_its_text(sample):
     book, pdf = sample
     page = book.chapters[1][1] - 1
