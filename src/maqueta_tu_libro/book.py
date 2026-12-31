@@ -6,6 +6,7 @@ from functools import cache
 from html import escape
 from importlib.resources import files
 
+import pydyf
 from fontTools.ttLib import TTFont
 from weasyprint import CSS, HTML
 from weasyprint.text.fonts import FontConfiguration
@@ -70,16 +71,22 @@ def compose(manuscript: Manuscript, settings: Settings = Settings()) -> Book:
     if _lacks_letters("".join((title, author, settings.credits, manuscript.text))):
         warnings.add("missing-letters")
     return Book(
-        pdf=document.write_pdf(pdf_variant="pdf/x-4"), pages=len(document.pages),
+        pdf=document.write_pdf(pdf_variant="pdf/x-4", finisher=_name_printing_condition), pages=len(document.pages),
         chapters=tuple((c.title_text, places[f"chapter-{n}"]) for n, c in enumerate(chapters)), warnings=frozenset(warnings),
     )
 
 
+def kept_chapters(chapters: tuple[Chapter, ...], not_chapters: frozenset[int]) -> list[int]:
+    """The first one always stays: a book opens somewhere."""
+    return [index for index in range(len(chapters)) if index == 0 or index not in not_chapters]
+
+
 def _join(chapters: tuple[Chapter, ...], not_chapters: frozenset[int]) -> list[Chapter]:
     """A heading that was not a chapter goes back into the chapter before it, as a subheading."""
+    kept = kept_chapters(chapters, not_chapters)
     out: list[Chapter] = []
     for index, chapter in enumerate(chapters):
-        if index in not_chapters and out:
+        if index not in kept:
             out[-1] = replace(out[-1], blocks=(*out[-1].blocks, Block("subheading", chapter.title), *chapter.blocks))
         else:
             out.append(chapter)
@@ -190,6 +197,14 @@ def _render(markup: str, size: Size):
     fonts, profiles, fetcher = FontConfiguration(), {}, _PackageFetcher()
     styles = CSS(string=_page_css(size) + (ASSETS / "book.css").read_text(), font_config=fonts, color_profiles=profiles, url_fetcher=fetcher, base_url=SCHEME)
     return HTML(string=markup, url_fetcher=fetcher, base_url=SCHEME).render(stylesheets=[styles], font_config=fonts, color_profiles=profiles, pdf_variant="pdf/x-4")
+
+
+def _name_printing_condition(_document, pdf) -> None:
+    """A printer looks for the short name of the condition in the registry; the engine writes the description of the profile."""
+    intent = pdf.catalog["OutputIntents"][0]
+    intent["OutputConditionIdentifier"] = pydyf.String("FOGRA39")
+    intent["RegistryName"] = pydyf.String("http://www.color.org")
+    intent["Info"] = pydyf.String("Coated FOGRA39 (ISO 12647-2:2004)")
 
 
 def _page_css(size: Size) -> str:

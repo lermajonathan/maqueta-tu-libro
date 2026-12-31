@@ -190,7 +190,8 @@ def test_the_file_declares_pdf_x4_with_its_printing_condition(sample):
     _, pdf = sample
     root = pdf.raw.Root
     intent = root.OutputIntents[0]
-    assert intent.S == "/GTS_PDFX" and intent.OutputConditionIdentifier and intent.DestOutputProfile.N == 4
+    assert intent.S == "/GTS_PDFX" and intent.DestOutputProfile.N == 4
+    assert (str(intent.OutputConditionIdentifier), str(intent.RegistryName)) == ("FOGRA39", "http://www.color.org")
     assert b"PDF/X-4" in root.Metadata.read_bytes()
     assert pdf.raw.docinfo["/Trapped"] == "/False" and pdf.raw.trailer.ID
     assert not any("/Annots" in page.obj for page in pdf.raw.pages)
