@@ -1,4 +1,6 @@
 """The screens, as the server hands them out. The browser itself is told not to send the manuscript anywhere else."""
+import os
+
 import pytest
 from starlette.testclient import TestClient
 
@@ -60,3 +62,24 @@ def test_the_engine_works_without_the_screens(tmp_path):
     client = TestClient(create_app(tmp_path / "missing"), raise_server_exceptions=False)
     assert client.get("/health").json() == {"ok": True}
     assert client.get("/").status_code == 404
+
+
+def test_whoever_comes_back_after_an_update_gets_the_new_page(site, tmp_path):
+    """Our host gives every file the same date, and two versions of the page weigh the same: neither says that it changed."""
+    page = tmp_path / "index.html"
+    page.write_text("<script src=/assets/index-AAAA.js>")
+    os.utime(page, (1540000000, 1540000000))
+    before = site.get("/")
+    known = {"If-None-Match": before.headers.get("etag", '"x"'), "If-Modified-Since": "Sat, 20 Oct 2018 01:46:40 GMT"}
+    page.write_text("<script src=/assets/index-BBBB.js>")
+    os.utime(page, (1540000000, 1540000000))
+    after = site.get("/", headers=known)
+    assert (after.status_code, after.text) == (200, "<script src=/assets/index-BBBB.js>")
+    assert "etag" not in after.headers and "last-modified" not in after.headers
+
+
+def test_a_browser_that_kept_the_page_of_an_older_server_gets_the_new_one(site):
+    """The copies that are already out there ask with the mark that the old server gave them."""
+    old_mark = {"If-None-Match": "*", "If-Modified-Since": "Fri, 31 Dec 2099 00:00:00 GMT"}
+    for path in ("/", "/theme.js"):
+        assert site.get(path, headers=old_mark).status_code == 200
