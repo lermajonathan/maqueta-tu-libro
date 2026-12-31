@@ -241,3 +241,10 @@ def test_neighbouring_pieces_of_a_list_are_one_list():
     from maqueta_tu_libro.reader import _join_lists
     pieces = [Block("numbers", items=((),)), Block("numbers", items=((),)), Block("paragraph"), Block("numbers", items=((),))]
     assert [(b.kind, len(b.items)) for b in _join_lists(pieces)] == [("numbers", 2), ("paragraph", 0), ("numbers", 1)]
+
+
+@pytest.mark.parametrize("data,code", [(b"hola", "not-word"), (save(Document()), "empty")])
+def test_a_refusal_carries_a_code_for_the_screen(data, code):
+    with pytest.raises(InvalidManuscript) as error:
+        read(data)
+    assert error.value.code == code

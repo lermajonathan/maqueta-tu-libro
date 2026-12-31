@@ -26,7 +26,11 @@ RULE_XML = re.compile(r"<w:pict\b(?:(?!</w:pict>).)*o:hr=\"t\".*?</w:pict>", re.
 
 
 class InvalidManuscript(ValueError):
-    """The file cannot be read as a Word manuscript. The message never quotes the file."""
+    """The file cannot be read as a Word manuscript. The message never quotes the file; `code` is for the screen to explain it."""
+
+    def __init__(self, message: str, code: str):
+        super().__init__(message)
+        self.code = code
 
 
 def read(docx: bytes) -> Manuscript:
@@ -44,7 +48,7 @@ def read(docx: bytes) -> Manuscript:
         warnings=frozenset(warnings),
     )
     if not book.text.strip():
-        raise InvalidManuscript("The document has no text.")
+        raise InvalidManuscript("The document has no text.", "empty")
     return book
 
 
@@ -53,11 +57,11 @@ def _check(docx: bytes) -> None:
         with zipfile.ZipFile(io.BytesIO(docx)) as package:
             entries = package.infolist()
     except (zipfile.BadZipFile, ValueError, EOFError):
-        raise InvalidManuscript("The file is not a Word document.") from None
+        raise InvalidManuscript("The file is not a Word document.", "not-word") from None
     if "word/document.xml" not in {e.filename for e in entries}:
-        raise InvalidManuscript("The file is not a Word document.")
+        raise InvalidManuscript("The file is not a Word document.", "not-word")
     if sum(e.file_size for e in entries) > MAX_UNPACKED_BYTES:
-        raise InvalidManuscript("The document is too large.")
+        raise InvalidManuscript("The document is too large.", "too-large")
 
 
 def _reveal_rules(docx: bytes) -> bytes:
@@ -85,9 +89,9 @@ def _parse(docx: bytes) -> dict:
     try:
         done = subprocess.run(["pandoc", "--sandbox", "-f", "docx+empty_paragraphs", "-t", "json"], input=docx, capture_output=True, timeout=MAX_SECONDS)
     except subprocess.TimeoutExpired:
-        raise InvalidManuscript("The document took too long to read.") from None
+        raise InvalidManuscript("The document took too long to read.", "too-slow") from None
     if done.returncode:
-        raise InvalidManuscript("The Word document is damaged.")
+        raise InvalidManuscript("The Word document is damaged.", "damaged")
     return json.loads(done.stdout)
 
 
