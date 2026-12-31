@@ -1,0 +1,262 @@
+import { act, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { App } from '../src/app'
+import { createBookmaker, FIRST_SETTINGS, type Bookmaker } from '../src/bookmaker'
+import { Trouble, type Book, type Settings, type TroubleCode } from '../src/engine'
+
+const WORD = new File(['x'], 'la-casa-del-faro.docx')
+const CHAPTERS = [{ title: 'La casa', page: 5 }, { title: 'La llave', page: 15 }, { title: 'Punta Sorda', page: 41 }]
+const BOOK: Book = { title: 'La casa del faro', author: 'Nora Villalba', pages: 124, chapters: CHAPTERS, warnings: [], pdf: new Uint8Array([1]) }
+
+const make = vi.fn<(file: File, settings: Settings) => Promise<Book>>()
+const draw = vi.fn(async () => {})
+const openPdf = async () => ({ ratio: 1.4, draw, close: () => {} })
+let maker: Bookmaker
+
+/** Answers like the engine: what was unchecked comes back without a page. */
+const engineAnswer = async (_: File, s: Settings): Promise<Book> => ({
+  ...BOOK, title: s.title || BOOK.title, author: s.author || BOOK.author,
+  chapters: CHAPTERS.map((c, n) => ({ ...c, page: s.notChapters.includes(n) ? null : c.page })),
+})
+
+beforeEach(() => { make.mockReset().mockImplementation(engineAnswer); draw.mockClear(); location.hash = '' })
+afterEach(() => vi.restoreAllMocks())
+
+function visit() {
+  maker = createBookmaker(make, 0)
+  render(<App maker={maker} openPdf={openPdf} />)
+  return userEvent.setup({ applyAccept: false })
+}
+const title = (name: string) => screen.findByRole('heading', { level: 1, name })
+const chooser = () => screen.getByLabelText(/Tu manuscrito/, { selector: 'input' })
+async function review() {
+  const user = visit()
+  await user.upload(chooser(), WORD)
+  await title('Así se ve tu libro')
+  return user
+}
+async function finished() {
+  const user = await review()
+  await user.click(screen.getByRole('button', { name: 'Crear el PDF' }))
+  await title('Tu libro está listo')
+  return user
+}
+
+// ── Upload ──────────────────────────────────────────────────────────────────────────────────────────
+
+test('before choosing a file, the person knows what happens with it', () => {
+  visit()
+  expect(screen.getByRole('heading', { name: 'Tu manuscrito es solo tuyo' })).toBeVisible()
+  expect(screen.getByText(/No guardamos, no analizamos y no usamos tu información para nada/)).toBeVisible()
+  expect(screen.getByRole('link', { name: /Ver el código/ })).toHaveAttribute('href', 'https://github.com/lermajonathan/maqueta-tu-libro')
+})
+
+test('choosing a Word is enough: the book is made and shown', async () => {
+  await review()
+  expect(make).toHaveBeenCalledWith(WORD, FIRST_SETTINGS)
+  expect(document.title).toMatch(/^Así se ve tu libro/)
+  expect(await title('Así se ve tu libro')).toHaveFocus()
+})
+
+test('while the book is made it says so, and it can be stopped', async () => {
+  make.mockReturnValue(new Promise(() => {}))
+  const user = visit()
+  await user.upload(chooser(), WORD)
+  expect(screen.getByRole('heading', { name: 'Componiendo tu libro' })).toHaveFocus()
+  expect(screen.queryByLabelText(/Tu manuscrito/, { selector: 'input' })).toBeNull()
+  await user.click(screen.getByRole('button', { name: 'Cancelar' }))
+  expect(chooser()).toBeInTheDocument()
+  expect(maker.state().file).toBeNull()
+})
+
+test('a file that is not a .docx is refused before sending it, and says how to fix it', async () => {
+  const user = visit()
+  await user.upload(chooser(), new File(['x'], 'novela.doc'))
+  expect(screen.getByText(/novela\.doc no es un Word actual.*guárdalo como \.docx/)).toBeVisible()
+  expect(make).not.toHaveBeenCalled()
+})
+
+test('a file over 20 MB is refused before sending it', async () => {
+  const user = visit()
+  const heavy = new File(['x'], 'pesado.docx')
+  Object.defineProperty(heavy, 'size', { value: 21 * 1024 * 1024 })
+  await user.upload(chooser(), heavy)
+  expect(screen.getByText(/pesado\.docx pesa más de/)).toBeVisible()
+  expect(make).not.toHaveBeenCalled()
+})
+
+const EXPLAINED: [TroubleCode, RegExp, boolean][] = [
+  ['not-word', /no es un Word/, false], ['damaged', /está dañado/, false], ['empty', /no tiene texto/, false], ['too-large', /más de 20 MB/, false],
+  ['unreadable', /No pudimos leer/, false], ['too-slow', /tardó demasiado/, true], ['busy', /otros libros/, true], ['offline', /No hay conexión/, true],
+  ['failed', /No pudimos componer/, true], ['bad-request', /No pudimos componer/, true],
+]
+test.each(EXPLAINED)('the trouble "%s" is explained, with a way out', async (code, words, again) => {
+  make.mockRejectedValueOnce(new Trouble(code))
+  const user = visit()
+  await user.upload(chooser(), WORD)
+  const alert = await screen.findByRole('alert')
+  expect(alert).toHaveTextContent(words)
+  expect(alert).not.toHaveTextContent(code)
+  expect(chooser()).toBeInTheDocument()
+  const retry = within(alert).queryByRole('button', { name: 'Volver a intentar' })
+  expect(Boolean(retry)).toBe(again)
+  if (retry) { await user.click(retry); await title('Así se ve tu libro') }
+})
+
+// ── Review ──────────────────────────────────────────────────────────────────────────────────────────
+
+test('the book opens at its first page and its pages can be turned', async () => {
+  const user = await review()
+  expect(screen.getByText('Página 1 de 124')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Páginas anteriores' })).toBeDisabled()
+  await user.click(screen.getByRole('button', { name: 'Páginas siguientes' }))
+  expect(screen.getByText('Páginas 2 y 3 de 124')).toBeInTheDocument()
+  expect(screen.getByRole('img', { name: 'Página 3' })).toBeInTheDocument()
+  await waitFor(() => expect(draw).toHaveBeenCalledWith(3, expect.any(HTMLCanvasElement), expect.anything()))
+})
+
+test('the fields bring what the Word says, and what is written there goes into the book', async () => {
+  const user = await review()
+  const name = screen.getByLabelText('Título')
+  expect(name).toHaveValue('La casa del faro')
+  expect(screen.getByLabelText('Autora o autor')).toHaveValue('Nora Villalba')
+  await user.clear(name); await user.type(name, 'Once inviernos')
+  await user.type(screen.getByLabelText(/Créditos/), '© 2027')
+  await user.click(screen.getByRole('radio', { name: /Novela/ }))
+  await waitFor(() => expect(make).toHaveBeenLastCalledWith(WORD, { size: 'novel', title: 'Once inviernos', author: 'Nora Villalba', credits: '© 2027', notChapters: [] }))
+})
+
+test('an empty title says that the one in the Word will be used', async () => {
+  const user = await review()
+  await user.clear(screen.getByLabelText('Título'))
+  expect(screen.getByLabelText('Título')).toHaveAccessibleDescription(/se usa el del Word/)
+})
+
+test('what is not a chapter can be unchecked and checked again', async () => {
+  const user = await review()
+  const group = screen.getByRole('group', { name: '3 capítulos encontrados' })
+  await user.click(within(group).getByRole('checkbox', { name: 'La llave' }))
+  await waitFor(() => expect(make.mock.lastCall![1].notChapters).toEqual([1]))
+  expect(await within(group).findByRole('checkbox', { name: 'La llave' })).not.toBeChecked()
+  await waitFor(() => expect(within(group).queryByRole('button', { name: /La llave/ })).toBeNull())
+  await user.click(within(group).getByRole('checkbox', { name: 'La llave' }))
+  await waitFor(() => expect(make.mock.lastCall![1].notChapters).toEqual([]))
+})
+
+test('the first chapter always stays', async () => {
+  await review()
+  expect(screen.getByRole('checkbox', { name: 'La casa' })).toBeDisabled()
+  expect(screen.getByRole('checkbox', { name: 'La casa' })).toBeChecked()
+})
+
+test('a chapter takes the person to its page', async () => {
+  const user = await review()
+  await user.click(screen.getByRole('button', { name: 'Ver La llave, página 15' }))
+  expect(screen.getByText('Páginas 14 y 15 de 124')).toBeInTheDocument()
+})
+
+test('what the engine could not do is told where the book is reviewed', async () => {
+  make.mockResolvedValue({ ...BOOK, chapters: [{ title: '', page: 3 }], warnings: ['images', 'tables', 'no-chapters', 'missing-letters'] })
+  await review()
+  const notice = screen.getByRole('region', { name: 'Revisa esto' })
+  expect(notice).toHaveTextContent(/imágenes quedaron fuera/)
+  expect(notice).toHaveTextContent(/tablas/)
+  expect(notice).toHaveTextContent(/Título 1/)
+  expect(notice).toHaveTextContent(/letras/)
+  expect(screen.queryByRole('group', { name: /capítulos? encontrados?/ })).toBeNull()
+})
+
+test('the PDF cannot be taken while it does not match the fields', async () => {
+  const user = await review()
+  make.mockReturnValueOnce(new Promise(() => {}))
+  await user.click(screen.getByRole('radio', { name: /Grande/ }))
+  expect(screen.getByRole('button', { name: /Crear el PDF/ })).toBeDisabled()
+  expect(screen.getByText('Componiendo de nuevo…')).toBeInTheDocument()
+})
+
+test('if a change fails, the book stays on screen and it can be tried again', async () => {
+  const user = await review()
+  make.mockRejectedValueOnce(new Trouble('offline'))
+  await user.click(screen.getByRole('radio', { name: /Grande/ }))
+  const alert = await screen.findByRole('alert')
+  expect(alert).toHaveTextContent(/No hay conexión/)
+  expect(screen.getByRole('button', { name: 'Crear el PDF' })).toBeDisabled()
+  await user.click(within(alert).getByRole('button', { name: 'Volver a intentar' }))
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Crear el PDF' })).toBeEnabled())
+})
+
+test('going back to the start keeps the book at hand', async () => {
+  const user = await review()
+  await user.click(screen.getByRole('link', { name: 'Cambiar archivo' }))
+  await title('Sube tu Word y llévate el interior de tu libro')
+  await user.click(screen.getByRole('link', { name: 'Volver a tu libro' }))
+  await title('Así se ve tu libro')
+})
+
+// ── Download ────────────────────────────────────────────────────────────────────────────────────────
+
+test('the finished book says what it is and what the printer needs', async () => {
+  await finished()
+  expect(screen.getByText('124 páginas interiores, 14,8 × 21 cm.')).toBeVisible()
+  expect(screen.getByText('Interior de 124 páginas, 14,8 × 21 cm, una tinta (negro).')).toBeVisible()
+  for (const check of ['Capítulos en página impar', 'Texto en negro puro', 'Sangrado de 3 mm', 'Fuentes incrustadas', 'Formato PDF/X-4']) expect(screen.getByText(check)).toBeVisible()
+})
+
+test('the PDF is saved with the title of the book', async () => {
+  const saved: string[] = []
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { saved.push(this.download) })
+  URL.createObjectURL = vi.fn(() => 'blob:x'); URL.revokeObjectURL = vi.fn()
+  const user = await finished()
+  await user.click(screen.getByRole('button', { name: 'Descargar el PDF' }))
+  expect(saved).toEqual(['La casa del faro, interior.pdf'])
+  expect((vi.mocked(URL.createObjectURL).mock.calls[0]![0] as Blob).type).toBe('application/pdf')
+})
+
+test('the facts for the cover can be copied', async () => {
+  const user = await finished()
+  await user.click(screen.getByRole('button', { name: 'Copiar los datos' }))
+  expect(await navigator.clipboard.readText()).toBe('Interior de 124 páginas, 14,8 × 21 cm, una tinta (negro).')
+  expect(await screen.findByText('Datos copiados')).toBeInTheDocument()
+})
+
+test('closing the tab with a book that was not saved asks first; once saved, it does not', async () => {
+  const leaving = () => { const event = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(event); return event.defaultPrevented }
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+  URL.createObjectURL = vi.fn(() => 'blob:x'); URL.revokeObjectURL = vi.fn()
+  const user = visit()
+  expect(leaving()).toBe(false)
+  await user.upload(chooser(), WORD)
+  await title('Así se ve tu libro')
+  expect(leaving()).toBe(true)
+  await user.click(screen.getByRole('button', { name: 'Crear el PDF' }))
+  await user.click(await screen.findByRole('button', { name: 'Descargar el PDF' }))
+  expect(leaving()).toBe(false)
+})
+
+test('starting another book forgets this one', async () => {
+  const user = await finished()
+  await user.click(screen.getByRole('link', { name: 'Empezar otro libro' }))
+  await title('Sube tu Word y llévate el interior de tu libro')
+  expect(maker.state().book).toBeNull()
+})
+
+test('the back button of the browser goes one screen back, without losing the book', async () => {
+  await finished()
+  act(() => history.back())
+  await title('Así se ve tu libro')
+})
+
+test('an address of a later screen, without a book, opens the start', async () => {
+  location.hash = '#descargar'
+  visit()
+  await title('Sube tu Word y llévate el interior de tu libro')
+})
+
+test('every screen is signed', async () => {
+  visit()
+  const footer = screen.getByRole('contentinfo')
+  expect(footer).toHaveTextContent('Diseñado y construido por Jonathan Lerma')
+  expect(within(footer).getByRole('link', { name: /Jonathan Lerma/ })).toHaveAttribute('href', 'https://ux.jonathanlerma.com')
+  expect(within(footer).getByRole('link', { name: /Kafka DS/ })).toHaveAttribute('href', 'https://kafka-ds.jonathanlerma.com')
+})

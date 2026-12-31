@@ -2,6 +2,9 @@
 .github
 .venv
 tests
+**/node_modules
+src/maqueta_tu_libro/web
+web/tests
 **/__pycache__
 *.egg-info
 src/*.egg-info

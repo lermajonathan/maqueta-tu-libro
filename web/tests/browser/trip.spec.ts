@@ -1,0 +1,131 @@
+import { execFileSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
+import AxeBuilder from '@axe-core/playwright'
+import { expect, test, type Page } from '@playwright/test'
+
+/** A Word with real footnotes and three chapters, made by the same helper as the tests of the engine. */
+const word = () => execFileSync(process.env.PYTHON ?? 'python', ['-c', 'import sys; sys.path.insert(0, "../tests"); from manuscripts import novel; sys.stdout.buffer.write(novel(3, 30))'])
+const FILE = { name: 'la-casa-del-faro.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: word() }
+
+const title = (page: Page, name: string) => expect(page.getByRole('heading', { level: 1, name })).toBeVisible({ timeout: 30_000 })
+async function review(page: Page) {
+  await page.goto('/')
+  await page.setInputFiles('input[type=file]', FILE)
+  await title(page, 'Así se ve tu libro')
+}
+async function finish(page: Page) {
+  await page.getByRole('button', { name: 'Crear el PDF' }).click()
+  await title(page, 'Tu libro está listo')
+}
+/** Share of light and of dark pixels in the page that is shown. */
+const inkOf = (page: Page, name: string) => page.getByRole('img', { name, exact: true }).evaluate((element) => {
+  const canvas = element as HTMLCanvasElement
+  const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height)
+  let light = 0, dark = 0
+  for (let at = 0; at < data.length; at += 4) { if (data[at + 3] === 0) continue; if (data[at]! > 240) light++; else if (data[at]! < 90) dark++ } // transparent: not drawn yet
+  return { light: light / (data.length / 4), dark: dark / (data.length / 4) }
+})
+
+let complaints: string[]
+test.beforeEach(({ page }) => {
+  complaints = []
+  page.on('console', (message) => { if (['error', 'warning'].includes(message.type()) && !message.text().includes('willReadFrequently')) complaints.push(message.text()) }) // but for the one that these tests provoke when they look at the ink
+  page.on('pageerror', (error) => complaints.push(error.message))
+})
+test.afterEach(() => expect(complaints, 'the browser complained').toEqual([]))
+
+test('from a Word to a PDF, talking only to this server', async ({ page, baseURL }) => {
+  const elsewhere: string[] = []
+  page.on('request', (request) => { if (!/^(blob|data):/.test(request.url()) && !request.url().startsWith(baseURL!)) elsewhere.push(request.url()) })
+  await review(page)
+  await finish(page)
+  const saving = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Descargar el PDF' }).click()
+  const saved = await saving
+  expect(saved.suggestedFilename()).toBe('La casa del faro, interior.pdf')
+  expect(readFileSync(await saved.path()).subarray(0, 8).toString()).toBe('%PDF-1.6')
+  expect(elsewhere).toEqual([])
+})
+
+test('the pages on screen are ink on paper, in the light and in the dark', async ({ page }) => {
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme })
+    await review(page)
+    await page.getByRole('button', { name: /^Ver Capítulo de prueba 2/ }).click()
+    const shown = (await page.locator('.where').textContent())!.match(/\d+/g)!
+    const name = `Página ${shown.length === 3 ? shown[1] : shown[0]}`
+    await expect.poll(async () => (await inkOf(page, name)).light).toBeGreaterThan(0.6)
+    expect((await inkOf(page, name)).dark).toBeGreaterThan(0.005)
+    page.once('dialog', (dialog) => dialog.accept())
+  }
+})
+
+test('the page on screen is cut where the printer cuts', async ({ page }) => {
+  await review(page)
+  const ratio = () => page.getByRole('img', { name: 'Página 1', exact: true }).evaluate((c) => (c as HTMLCanvasElement).height / (c as HTMLCanvasElement).width)
+  await expect.poll(ratio).toBeCloseTo(210 / 148, 2)
+  await page.getByRole('radio', { name: /Grande/ }).check({ force: true })
+  await expect.poll(ratio, { timeout: 20_000 }).toBeCloseTo(240 / 170, 2)
+})
+
+test('nothing is stored in the browser but the theme', async ({ page, context }) => {
+  await review(page)
+  await finish(page)
+  expect(await context.cookies()).toEqual([])
+  const stored = await page.evaluate(async () => ({ local: Object.keys(localStorage), session: Object.keys(sessionStorage), bases: (await indexedDB.databases()).length, caches: (await caches.keys()).length }))
+  expect(stored).toEqual({ local: stored.local.filter((key) => key.startsWith('maqueta-theme')), session: [], bases: 0, caches: 0 })
+})
+
+test('no screen is wider than the window, and every target can be touched', async ({ page }) => {
+  const check = async () => {
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
+    const small = await page.locator('button:visible, input:not([type=file]):visible').evaluateAll((all) => all.map((e) => ({ box: (e.closest('label') ?? e).getBoundingClientRect(), text: e.textContent || e.getAttribute('aria-label') })).filter(({ box }) => box.height < 43.5 || box.width < 24).map(({ box, text }) => `${text} ${box.width}×${box.height}`))
+    expect(small).toEqual([])
+  }
+  await page.goto('/'); await check()
+  await review(page); await check()
+  await finish(page); await check()
+})
+
+test('the header of a phone takes at most two rows', async ({ page }, { project }) => {
+  test.skip(project.name !== 'phone')
+  await review(page)
+  expect((await page.getByRole('banner').boundingBox())!.height).toBeLessThan(130)
+})
+
+test('all of it can be done with the keyboard', async ({ page }, { project }) => {
+  test.skip(project.name !== 'wide')
+  await review(page)
+  const reach = async (name: RegExp) => {
+    for (let i = 0; i < 40; i++) {
+      await page.keyboard.press('Tab')
+      if (name.test(await page.evaluate(() => (document.activeElement as HTMLElement).ariaLabel || document.activeElement!.textContent || ''))) return
+    }
+    throw new Error(`The keyboard did not reach ${name}`)
+  }
+  await reach(/^Páginas siguientes$/)
+  await page.keyboard.press('Enter')
+  await expect(page.getByText('Páginas 2 y 3 de')).toBeVisible()
+  await reach(/^Ver Capítulo de prueba 3/)
+  await page.keyboard.press('Enter')
+  await expect(page.getByText('Páginas 2 y 3 de')).toBeHidden()
+  await page.keyboard.press('Control+Home')
+  await page.evaluate(() => (document.activeElement as HTMLElement).blur())
+  await reach(/^Crear el PDF/)
+  await page.keyboard.press('Enter')
+  await title(page, 'Tu libro está listo')
+})
+
+for (const colorScheme of ['light', 'dark'] as const) for (const contrast of ['no-preference', 'more'] as const) {
+  test(`axe finds nothing: ${colorScheme}, contrast ${contrast}`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme, contrast, reducedMotion: 'reduce' })
+    const check = async () => expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice']).analyze()).violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' | ')}`)).toEqual([])
+    await page.goto('/'); await check()
+    await page.setInputFiles('input[type=file]', { name: 'falso.docx', mimeType: FILE.mimeType, buffer: Buffer.from('no') })
+    await expect(page.getByRole('alert')).toBeVisible()
+    complaints = [] // the browser writes the 422 of the server in its console
+    await check()
+    await review(page); await check()
+    await finish(page); await check()
+  })
+}

@@ -16,16 +16,19 @@ import signal
 import tempfile
 import threading
 from collections.abc import Callable
+from pathlib import Path
 
 from anyio import to_thread
 from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.responses import JSONResponse
-from starlette.routing import Route
+from starlette.routing import Mount, Route
+from starlette.staticfiles import StaticFiles
 
 from .book import Settings, compose, kept_chapters
 from .reader import InvalidManuscript, read
 
+SCREENS = Path(__file__).parent / "web"
 MAX_BODY_BYTES = 28 * 1024 * 1024  # a Word file of 20 MB, once written as text
 MAX_SECONDS = 90
 MAX_AT_ONCE = int(os.environ.get("MAX_AT_ONCE", "2"))
@@ -61,6 +64,26 @@ class _Seats:
 seats = _Seats()
 
 
+# ── The screens ──────────────────────────────────────────────────────────────────────────────────────
+
+
+POLICY = "; ".join((
+    "default-src 'none'",
+    "script-src 'self'", "worker-src 'self'", "style-src 'self'", "font-src 'self'", "img-src 'self' blob:",
+    "connect-src 'self'",  # the manuscript cannot be sent to any other place, not even by mistake
+    "form-action 'none'", "base-uri 'none'", "frame-ancestors 'none'",
+))
+SAFE = {"X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer"}
+
+
+class Screens(StaticFiles):
+    async def get_response(self, path: str, scope):
+        answer = await super().get_response(path, scope)
+        versioned = path.startswith("assets/")
+        answer.headers.update({**SAFE, "Content-Security-Policy": POLICY, "Cache-Control": "public, max-age=31536000, immutable" if versioned else "no-cache"})
+        return answer
+
+
 # ── Requests ────────────────────────────────────────────────────────────────────────────────────────
 
 
@@ -86,7 +109,7 @@ async def not_allowed(_request: Request, _error: Exception) -> JSONResponse:
 
 
 def _answer(status: int, content: dict) -> JSONResponse:
-    headers = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer"}
+    headers = {"Cache-Control": "no-store", **SAFE}
     if status == 503:
         headers["Retry-After"] = "15"
     return JSONResponse(content, status, headers)
@@ -182,7 +205,14 @@ def _end(process) -> None:
     process.close()
 
 
-app = Starlette(routes=[Route("/api/book", make_book, methods=["POST"]), Route("/health", health)], exception_handlers={404: not_found, 405: not_allowed})
+def create_app(screens: Path = SCREENS) -> Starlette:
+    routes = [Route("/api/book", make_book, methods=["POST"]), Route("/health", health)]
+    if screens.is_dir():
+        routes.append(Mount("/", Screens(directory=screens, html=True)))
+    return Starlette(routes=routes, exception_handlers={404: not_found, 405: not_allowed})
+
+
+app = create_app()
 
 
 def main() -> None:

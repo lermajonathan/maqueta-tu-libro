@@ -3,3 +3,5 @@ __pycache__/
 .pytest_cache/
 *.egg-info/
 /salida/
+/src/maqueta_tu_libro/web/
+node_modules/
