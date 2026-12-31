@@ -9,7 +9,7 @@ const NO_PICTURES = 'Sube tu Word sin imágenes'
 const MAX_BYTES = 100 * 1024 * 1024
 const WORD = '.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document' // phones look for the second one
 
-export function Upload({ maker, state }: { maker: Bookmaker; state: State }) {
+export function Upload({ maker, state, onUpdate }: { maker: Bookmaker; state: State; onUpdate?: () => void }) {
   const { file, book, working, trouble } = state
   const composing = working && !book
   const drop = useFocusBack(composing)
@@ -19,7 +19,7 @@ export function Upload({ maker, state }: { maker: Bookmaker; state: State }) {
       <main id="contenido" tabIndex={-1} className="wide">
         <h1 className="title" tabIndex={-1}>Sube tu Word y llévate el interior de tu libro</h1>
         <p className="lead">Componemos los capítulos, las notas y los folios, y te entregamos el PDF que pide la imprenta.</p>
-        {book && file && <div className="notice"><Alert title={`${file.name} sigue abierto`} action={<Link variant="standalone" href="#revisar">Volver a tu libro</Link>}>Si eliges otro archivo, empiezas de cero.</Alert></div>}
+        {book && file && <div className="notice"><StillOpen name={file.name} onUpdate={onUpdate} /></div>}
         {trouble && !book && <div className="notice"><TroubleAlert code={trouble} onRetry={maker.retry} /></div>}
         <div className="upload">
           {composing
@@ -54,6 +54,16 @@ export function Upload({ maker, state }: { maker: Bookmaker; state: State }) {
         </div>
       </main>
     </>
+  )
+}
+
+function StillOpen({ name, onUpdate }: { name: string; onUpdate?: () => void }) {
+  const back = <Link variant="standalone" href="#revisar">Volver a tu libro</Link>
+  if (!onUpdate) return <Alert title={`${name} sigue abierto`} action={back}>Si eliges otro archivo, empiezas de cero.</Alert>
+  return (
+    <Alert title="Hay una versión nueva de esta página" action={<span className="choices"><Button variant="outline" onClick={onUpdate}>Actualizar</Button>{back}</span>}>
+      Actualiza antes de elegir otro archivo. Se cerrará {name}: si te falta su PDF, descárgalo primero.
+    </Alert>
   )
 }
 

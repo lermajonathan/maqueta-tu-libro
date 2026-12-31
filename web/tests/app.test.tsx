@@ -12,6 +12,7 @@ const BOOK: Book = { title: 'La casa del faro', author: 'Nora Villalba', pages: 
 const make = vi.fn<(file: File, settings: Settings) => Promise<Book>>()
 const draw = vi.fn(async () => {})
 const openPdf = async () => ({ ratio: 1.4, draw, close: () => {} })
+const isOutdated = vi.fn(async () => false), reload = vi.fn()
 let maker: Bookmaker
 
 /** Answers like the engine: what was unchecked comes back without a page. */
@@ -20,12 +21,12 @@ const engineAnswer = async (_: File, s: Settings): Promise<Book> => ({
   chapters: CHAPTERS.map((c, n) => ({ ...c, page: s.notChapters.includes(n) ? null : c.page })),
 })
 
-beforeEach(() => { make.mockReset().mockImplementation(engineAnswer); draw.mockClear(); location.hash = '' })
+beforeEach(() => { make.mockReset().mockImplementation(engineAnswer); draw.mockClear(); isOutdated.mockReset().mockResolvedValue(false); reload.mockReset(); vi.spyOn(document, 'hasFocus').mockReturnValue(true); location.hash = '' })
 afterEach(() => vi.restoreAllMocks())
 
 function visit() {
   maker = createBookmaker(make, 0)
-  render(<App maker={maker} openPdf={openPdf} />)
+  render(<App maker={maker} openPdf={openPdf} version={{ isOutdated, reload }} />)
   return userEvent.setup({ applyAccept: false })
 }
 const title = (name: string) => screen.findByRole('heading', { level: 1, name })
@@ -312,4 +313,58 @@ test('every screen is signed', async () => {
   expect(footer).toHaveTextContent('Diseñado y construido por Jonathan Lerma')
   expect(within(footer).getByRole('link', { name: /Jonathan Lerma/ })).toHaveAttribute('href', 'https://ux.jonathanlerma.com')
   expect(within(footer).getByRole('link', { name: /Kafka DS/ })).toHaveAttribute('href', 'https://kafka-ds.jonathanlerma.com')
+})
+
+// ── A new version, published while the page was open ────────────────────────────────────────────────
+
+const comeBack = () => act(async () => { window.dispatchEvent(new Event('focus')) })
+
+test('coming back to the page brings the new version, if there is one', async () => {
+  visit()
+  expect(isOutdated).not.toHaveBeenCalled() // it has just arrived
+  await comeBack()
+  expect(reload).not.toHaveBeenCalled()
+  isOutdated.mockResolvedValue(true)
+  await comeBack()
+  expect(reload).toHaveBeenCalledOnce()
+})
+
+test('starting another book brings the new version too', async () => {
+  const user = await finished()
+  isOutdated.mockResolvedValue(true)
+  await user.click(screen.getByRole('button', { name: 'Descargar el PDF' }))
+  await user.click(screen.getByRole('link', { name: 'Empezar otro libro' }))
+  await waitFor(() => expect(reload).toHaveBeenCalledOnce())
+})
+
+test('a book that is open is never lost to a new version: the person decides', async () => {
+  const user = await review()
+  isOutdated.mockClear().mockResolvedValue(true)
+  await comeBack()
+  expect(isOutdated).not.toHaveBeenCalled()
+  await user.click(screen.getByRole('link', { name: 'Cambiar archivo' }))
+  expect(await screen.findByText('Hay una versión nueva de esta página')).toBeVisible()
+  await comeBack()
+  expect(reload).not.toHaveBeenCalled()
+  await user.click(screen.getByRole('button', { name: 'Actualizar' }))
+  expect(reload).toHaveBeenCalledOnce()
+})
+
+test('a file chosen while the version is being checked is not lost', async () => {
+  let answer = (_: boolean) => {}
+  isOutdated.mockImplementation(() => new Promise((done) => { answer = done }))
+  const user = visit()
+  await comeBack()
+  await user.upload(chooser(), WORD)
+  await act(async () => answer(true))
+  await title('Así se ve tu libro')
+  expect(reload).not.toHaveBeenCalled()
+})
+
+test('the page does not change under the window where the file is chosen', async () => {
+  isOutdated.mockResolvedValue(true)
+  visit()
+  vi.mocked(document.hasFocus).mockReturnValue(false) // that window has the focus
+  await comeBack()
+  expect(reload).not.toHaveBeenCalled()
 })
