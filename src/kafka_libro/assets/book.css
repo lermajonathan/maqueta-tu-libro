@@ -52,7 +52,8 @@ body { margin: 0; font: 400 var(--type-body) / var(--leading-body) Literata; orp
 
 p { margin: 0; text-align: justify; }
 p + p { text-indent: 1.5em; }
-h3 { margin: var(--leading-body) 0 0; font: 700 var(--type-heading) / var(--leading-heading) Literata; hyphens: manual; break-after: avoid; }
+/* Three lines of the grid in all: one and a half over the title, half under it. */
+h3 { margin: calc(var(--leading-body) * 1.5) 0 calc(var(--leading-body) * 0.5); font: 700 var(--type-heading) / var(--leading-heading) Literata; hyphens: manual; break-after: avoid; }
 .first { text-indent: 0; }
 .cap { float: left; padding-right: 3pt; margin-top: 3pt; font-size: 53pt; line-height: 42pt; font-weight: 700; }
 .scene { margin: var(--leading-body) 0; text-align: center; text-indent: 0; break-after: avoid; }

@@ -242,3 +242,11 @@ def test_a_list_that_goes_on_after_a_paragraph_goes_on_counting():
     page = pdf.page_of("Gamma") - 1
     for number, item in (("1. ", "Alfa"), ("2. ", "Beta"), ("3. ", "Gamma"), ("4. ", "Delta")):
         assert pdf.edges_of(page, number)[1] == pytest.approx(pdf.edges_of(page, item)[1], abs=0.5), item
+
+
+def test_a_subheading_breathes_and_stays_closer_to_its_own_text():
+    _, pdf = make(from_markdown(f"# Uno\n\n{paragraph(1)}\n\nAlfa {paragraph(2)}\n\n## Muelle\n\nBeta {paragraph(3)}\n\nGamma {paragraph(0)}"))
+    line = pdf.gap_above("Gamma")
+    above, below = pdf.gap_above("Muelle"), pdf.gap_above("Beta")
+    assert above + below == pytest.approx(4 * line, abs=0.3), "the text goes back to the grid"
+    assert 1.3 * line < below < 1.6 * line < above, "air under the title, and more over it"
