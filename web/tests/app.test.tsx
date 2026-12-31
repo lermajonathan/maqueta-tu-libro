@@ -7,7 +7,7 @@ import { Trouble, type Book, type Settings, type TroubleCode } from '../src/engi
 
 const WORD = new File(['x'], 'la-casa-del-faro.docx')
 const CHAPTERS = [{ title: 'La casa', page: 5 }, { title: 'La llave', page: 15 }, { title: 'Punta Sorda', page: 41 }]
-const BOOK: Book = { title: 'La casa del faro', author: 'Nora Villalba', pages: 124, chapters: CHAPTERS, warnings: [], pdf: new Uint8Array([1]) }
+const BOOK: Book = { title: 'La casa del faro', author: 'Nora Villalba', pages: 124, chapters: CHAPTERS, warnings: [], pictures: 0, pdf: new Uint8Array([1]) }
 
 const make = vi.fn<(file: File, settings: Settings) => Promise<Book>>()
 const draw = vi.fn(async () => {})
@@ -52,6 +52,15 @@ test('before choosing a file, the person knows what happens with it', () => {
   expect(screen.getByRole('link', { name: /Ver el código/ })).toHaveAttribute('href', 'https://github.com/lermajonathan/maqueta-tu-libro')
 })
 
+test('it is said from the start that the Word goes without pictures, and what happens if it has them', () => {
+  visit()
+  const notice = screen.getByRole('region', { name: 'Sube tu Word sin imágenes' })
+  expect(notice).toHaveTextContent(/El libro solo lleva texto/)
+  expect(notice).toHaveTextContent(/las quitamos en tu navegador, antes de enviarlo/)
+  expect(chooser()).toHaveAccessibleDescription(/sin imágenes/)
+  expect(notice.compareDocumentPosition(chooser()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+})
+
 test('choosing a Word is enough: the book is made and shown', async () => {
   await review()
   expect(make).toHaveBeenCalledWith(WORD, FIRST_SETTINGS)
@@ -77,17 +86,17 @@ test('a file that is not a .docx is refused before sending it, and says how to f
   expect(make).not.toHaveBeenCalled()
 })
 
-test('a file over 20 MB is refused before sending it', async () => {
+test('a file over 100 MB is refused before sending it', async () => {
   const user = visit()
   const heavy = new File(['x'], 'pesado.docx')
-  Object.defineProperty(heavy, 'size', { value: 21 * 1024 * 1024 })
+  Object.defineProperty(heavy, 'size', { value: 101 * 1024 * 1024 })
   await user.upload(chooser(), heavy)
   expect(screen.getByText(/pesado\.docx pesa más de/)).toBeVisible()
   expect(make).not.toHaveBeenCalled()
 })
 
 const EXPLAINED: [TroubleCode, RegExp, boolean][] = [
-  ['not-word', /no es un Word/, false], ['damaged', /está dañado/, false], ['empty', /no tiene texto/, false], ['too-large', /más de 20 MB/, false],
+  ['not-word', /no es un Word/, false], ['damaged', /está dañado/, false], ['empty', /no tiene texto/, false], ['too-large', /demasiado largo/, false],
   ['unreadable', /No pudimos leer/, false], ['too-slow', /tardó demasiado/, true], ['busy', /otros libros/, true], ['offline', /No hay conexión/, true],
   ['failed', /No pudimos componer/, true], ['bad-request', /No pudimos componer/, true],
 ]
@@ -165,6 +174,19 @@ test('what the engine could not do is told where the book is reviewed', async ()
   expect(notice).toHaveTextContent(/Título 1/)
   expect(notice).toHaveTextContent(/letras/)
   expect(screen.queryByRole('group', { name: /capítulos? encontrados?/ })).toBeNull()
+})
+
+test.each([[1, /Quitamos 1 imagen de tu Word/], [12, /Quitamos 12 imágenes de tu Word/]])('with %i pictures in the Word, the review tells it', async (pictures, words) => {
+  make.mockResolvedValue({ ...BOOK, pictures })
+  await review()
+  const notice = screen.getByRole('region', { name: 'Tu libro va sin imágenes' })
+  expect(notice).toHaveTextContent(words)
+  expect(notice).toHaveTextContent(/en tu navegador/)
+})
+
+test('without pictures, the review says nothing about them', async () => {
+  await review()
+  expect(screen.queryByRole('region', { name: 'Tu libro va sin imágenes' })).toBeNull()
 })
 
 test('the PDF cannot be taken while it does not match the fields', async () => {

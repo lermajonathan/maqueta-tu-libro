@@ -14,7 +14,7 @@ Convierte un manuscrito de Word en el interior de un libro, en PDF para imprenta
 ## Qué no hace
 
 - La cubierta.
-- Imágenes: las deja fuera y avisa.
+- Imágenes: el libro solo lleva texto. Si el Word las tiene, se quitan en el navegador, antes de enviarlo.
 - Diseño página a página.
 
 ## Privacidad
@@ -23,6 +23,7 @@ Este programa no guarda, no analiza y no comparte tu manuscrito:
 
 - Cada libro se compone en un proceso propio, que se destruye al terminar.
 - No hay base de datos, cuentas, cookies ni registro de visitas.
+- Las imágenes del Word nunca salen del navegador.
 - Los mensajes de error nunca citan el manuscrito.
 - El navegador tiene prohibido enviar datos a otro sitio que no sea este servidor.
 - Una prueba vigila, desde el sistema operativo, que nada del libro se escriba en el disco.
@@ -72,6 +73,6 @@ docker run --read-only --tmpfs /tmp -p 8080:8080 maqueta-tu-libro
 
 ## Licencias
 
-Código MIT. Literata e Inter, SIL OFL 1.1. Perfil de color FOGRA39L, zlib. Kafka DS e iconos Phosphor, MIT. PDF.js, Apache 2.0.
+Código MIT. Literata e Inter, SIL OFL 1.1. Perfil de color FOGRA39L, zlib. Kafka DS e iconos Phosphor, MIT. PDF.js, Apache 2.0. fflate, MIT.
 
 Diseñado y construido por [Jonathan Lerma](https://ux.jonathanlerma.com).

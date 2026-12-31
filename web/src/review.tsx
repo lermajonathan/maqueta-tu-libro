@@ -9,8 +9,9 @@ import type { PdfBook } from './pdf'
 import { SIZES } from './sizes'
 import { nameOf, sheetWith, turn } from './spreads'
 import { TroubleAlert } from './trouble'
-import { WARNINGS } from './words'
+import { picturesRemoved, WARNINGS } from './words'
 
+const NO_PICTURES = 'Tu libro va sin imágenes'
 const FROM_WORD = 'Si lo dejas vacío, se usa el del Word.'
 
 export function Review({ maker, state, book, pdf, onDone }: { maker: Bookmaker; state: State; book: Book; pdf: PdfBook | null; onDone: () => void }) {
@@ -26,6 +27,7 @@ export function Review({ maker, state, book, pdf, onDone }: { maker: Bookmaker; 
         <OpenBook book={book} pdf={pdf} page={page} onTurn={setPage} working={working} />
         <section className="panel" aria-label="Datos del libro">
           {trouble && <TroubleAlert code={trouble} onRetry={maker.retry} />}
+          {book.pictures > 0 && <section aria-label={NO_PICTURES}><Alert title={NO_PICTURES}>{picturesRemoved(book.pictures)}</Alert></section>}
           {book.warnings.length > 0 && <Warnings codes={book.warnings} />}
           <Texts settings={settings} onChange={maker.change} />
           <RadioCardGroup label="Tamaño del libro" className="sizes" value={settings.size} onChange={(size) => maker.change({ size })} options={SIZES.map(({ value, label, measure }) => ({ value, label, description: measure }))} />

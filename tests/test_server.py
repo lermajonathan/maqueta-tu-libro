@@ -1,10 +1,13 @@
 """The server: what it answers, and above all what it does not keep."""
 import base64
+import io
+import json
 import logging
 import re
 import shutil
 import subprocess
 import sys
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -12,9 +15,11 @@ from starlette.testclient import TestClient
 
 from manuscripts import Document, novel, save
 from maqueta_tu_libro import server
+from maqueta_tu_libro.reader import read
 from pdf import Pdf
 
 SECRET = "ornitorrinco"
+PIXEL = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
 
 
 @pytest.fixture(scope="module")
@@ -32,6 +37,16 @@ def secret_book() -> bytes:
     doc.add_heading(f"Capítulo {SECRET}", 1)
     doc.add_paragraph(f"El {SECRET} duerme.")
     return save(doc)
+
+
+def without_its_pictures(docx: bytes) -> bytes:
+    """What the browser sends: the package without the files of the pictures."""
+    out = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(docx)) as package, zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as lean:
+        for entry in package.infolist():
+            if not entry.filename.startswith(("word/media/", "docProps/thumbnail")):
+                lean.writestr(entry, package.read(entry))
+    return out.getvalue()
 
 
 # ── What it answers ─────────────────────────────────────────────────────────────────────────────────
@@ -68,6 +83,29 @@ def test_a_chapter_that_was_unchecked_is_still_listed_so_it_can_come_back(client
 def test_what_it_cannot_do_has_a_code(client, body, status, code):
     answer = client.post("/api/book", json=body)
     assert (answer.status_code, answer.json()) == (status, {"error": code})
+
+
+def test_a_word_whose_pictures_stayed_in_the_browser_gives_the_same_book():
+    doc = Document()
+    doc.add_heading("La casa", 1)
+    doc.add_paragraph("Antes de la foto había una puerta.")
+    doc.add_picture(io.BytesIO(PIXEL))
+    doc.add_paragraph("Después de la foto quedó la pared.")
+    whole, lean = read(save(doc)), read(without_its_pictures(save(doc)))
+    assert (whole.warnings, lean.warnings) == ({"images"}, frozenset())
+    assert lean.chapters == whole.chapters
+
+
+def test_a_request_fits_in_what_the_host_lets_through():
+    assert server.MAX_BODY_BYTES == 4_500_000
+
+
+def test_the_book_travels_in_pieces_so_that_no_host_measures_it_whole(client):
+    with client.stream("POST", "/api/book", json=order(novel(chapters=2))) as answer:
+        assert "content-length" not in answer.headers
+        assert answer.headers["content-type"] == "application/json"
+        book = json.loads(answer.read())
+    assert base64.b64decode(book["pdf"]).startswith(b"%PDF")
 
 
 def test_a_file_that_is_too_large_is_refused_before_reading_it_all(client, monkeypatch):

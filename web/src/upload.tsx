@@ -5,7 +5,8 @@ import type { Bookmaker, State } from './bookmaker'
 import { Header, REPO } from './frame'
 import { TroubleAlert } from './trouble'
 
-const MAX_BYTES = 20 * 1024 * 1024
+const NO_PICTURES = 'Sube tu Word sin imágenes'
+const MAX_BYTES = 100 * 1024 * 1024
 const WORD = '.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document' // phones look for the second one
 
 export function Upload({ maker, state }: { maker: Bookmaker; state: State }) {
@@ -25,8 +26,9 @@ export function Upload({ maker, state }: { maker: Bookmaker; state: State }) {
             ? <Composing name={file!.name} onCancel={maker.close} />
             : (
               <section className="drop" ref={drop} aria-label="Subir el manuscrito">
+                <section aria-label={NO_PICTURES}><Alert title={NO_PICTURES}>El libro solo lleva texto. Si tu Word tiene imágenes, las quitamos en tu navegador, antes de enviarlo.</Alert></section>
                 <Field label="Tu manuscrito">
-                  <FileUpload files={[]} onFilesChange={([word]) => word && maker.open(word)} accept={WORD} maxSize={MAX_BYTES} hint="Un archivo de Word (.docx), hasta 20 MB." />
+                  <FileUpload files={[]} onFilesChange={([word]) => word && maker.open(word)} accept={WORD} maxSize={MAX_BYTES} hint="Un archivo de Word (.docx) sin imágenes, hasta 100 MB." />
                 </Field>
               </section>
             )}
@@ -46,7 +48,7 @@ export function Upload({ maker, state }: { maker: Bookmaker; state: State }) {
             <ul>
               <li>Novela, cuento, ensayo y poesía.</li>
               <li>La cubierta va aparte: te damos los datos para pedirla.</li>
-              <li>Si tu libro lleva muchas imágenes, necesita un diseñador.</li>
+              <li>Si las imágenes son parte de tu libro, necesitas un diseñador.</li>
             </ul>
           </section>
         </div>

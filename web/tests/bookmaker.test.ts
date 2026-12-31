@@ -3,7 +3,7 @@ import { createBookmaker, FIRST_SETTINGS, type Bookmaker } from '../src/bookmake
 import { Trouble, type Book, type Settings } from '../src/engine'
 
 const WORD = new File(['x'], 'la-casa.docx')
-const book = (title = 'La casa', author = 'Nora'): Book => ({ title, author, pages: 20, chapters: [], warnings: [], pdf: new Uint8Array() })
+const book = (title = 'La casa', author = 'Nora'): Book => ({ title, author, pages: 20, chapters: [], warnings: [], pictures: 0, pdf: new Uint8Array() })
 
 /** An engine whose books are finished by hand. */
 function engine() {

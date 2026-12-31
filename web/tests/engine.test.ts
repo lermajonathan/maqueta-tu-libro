@@ -1,3 +1,4 @@
+import { strToU8, unzipSync, zipSync } from 'fflate'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { makeBook, Trouble, type Settings } from '../src/engine'
 
@@ -35,6 +36,26 @@ test.each([[422, 'not-word'], [422, 'damaged'], [422, 'empty'], [413, 'too-large
 test('an answer that is not from the engine counts as a failure', async () => {
   send.mockResolvedValue(new Response('<h1>Bad gateway</h1>', { status: 502 }))
   expect(await codeOf(makeBook(WORD, SETTINGS))).toBe('failed')
+})
+
+test('the pictures of the Word never leave the browser, and the book says how many there were', async () => {
+  send.mockResolvedValue(answer(200, BOOK))
+  const illustrated = new File([zipSync({ 'word/document.xml': strToU8('texto'), 'word/media/image1.png': new Uint8Array(900) }) as BlobPart], 'x.docx')
+  const book = await makeBook(illustrated, SETTINGS)
+  const { docx } = JSON.parse(send.mock.calls[0]![1]!.body as string)
+  expect(Object.keys(unzipSync(Uint8Array.from(atob(docx), (c) => c.charCodeAt(0))))).toEqual(['word/document.xml'])
+  expect(book.pictures).toBe(1)
+})
+
+test('a text that does not fit in one request is refused before sending it', async () => {
+  const endless = new File([new Uint8Array(3_500_000)], 'x.docx')
+  expect(await codeOf(makeBook(endless, SETTINGS))).toBe('too-large')
+  expect(send).not.toHaveBeenCalled()
+})
+
+test('a 413 from whoever stands before the server is also "too large"', async () => {
+  send.mockResolvedValue(new Response('FUNCTION_PAYLOAD_TOO_LARGE', { status: 413 }))
+  expect(await codeOf(makeBook(WORD, SETTINGS))).toBe('too-large')
 })
 
 test('without a connection it says so', async () => {
