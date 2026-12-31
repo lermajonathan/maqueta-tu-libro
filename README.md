@@ -1,2 +1,46 @@
-# maqueta-tu-libro
-Convierte un manuscrito de Word en el interior de un libro, en PDF para imprenta.
+# Maqueta tu libro
+
+Convierte un manuscrito de Word en el interior de un libro, en PDF para imprenta. Usa la tipografía y las medidas de impresión de [Kafka DS](https://kafka-ds.jonathanlerma.com).
+
+> En construcción. Hoy existe el motor; faltan el servidor y las pantallas.
+
+## Qué hace
+
+- **Lee el Word:** capítulos (estilo Título 1), notas al pie, cursivas, negritas, versos, citas y saltos de escena.
+- **Compone el libro:** portadilla, créditos, capítulos en página impar, cabezas, folios, capitular y notas al pie en su página.
+- **Entrega un PDF para imprenta:** sangrado de 3 mm, una sola tinta negra, fuentes incluidas y declaración PDF/X-4.
+- **Tres tamaños:** 14,8 × 21, 14 × 21 y 17 × 24 cm.
+
+## Qué no hace
+
+- La cubierta.
+- Imágenes: las deja fuera y avisa.
+- Diseño página a página.
+
+## Privacidad
+
+El manuscrito se procesa en memoria. Este código no lo guarda, no lo analiza y no lo envía a ninguna parte.
+
+## Probarlo
+
+Necesita Python 3.12 o superior, [pandoc](https://pandoc.org) y las [bibliotecas de WeasyPrint](https://doc.courtbouillon.org/weasyprint/stable/first_steps.html).
+
+```sh
+pip install -e ".[dev]"
+pytest
+```
+
+```python
+from pathlib import Path
+from maqueta_tu_libro.book import Settings, compose
+from maqueta_tu_libro.reader import read
+
+libro = compose(read(Path("manuscrito.docx").read_bytes()), Settings(size="a5"))
+Path("libro.pdf").write_bytes(libro.pdf)
+```
+
+## Licencias
+
+Código MIT. Literata e Inter, SIL OFL 1.1. Perfil de color FOGRA39L, zlib.
+
+Diseñado y construido por [Jonathan Lerma](https://ux.jonathanlerma.com).

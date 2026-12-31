@@ -1,0 +1,29 @@
+{
+  "source": "@kafka-ds/tokens 1.1.0",
+  "tokens": {
+    "physical.type.caption": "8pt",
+    "physical.type.footnote": "8.5pt",
+    "physical.type.body-sans": "10pt",
+    "physical.type.body": "10.5pt",
+    "physical.type.lead": "12pt",
+    "physical.type.heading": "13pt",
+    "physical.type.heading-lg": "18pt",
+    "physical.type.title": "28pt",
+    "physical.leading.caption": "12.75pt",
+    "physical.leading.footnote": "12.75pt",
+    "physical.leading.body": "17pt",
+    "physical.leading.lead": "21.25pt",
+    "physical.leading.heading": "17pt",
+    "physical.leading.heading-lg": "25.5pt",
+    "physical.leading.title": "34pt",
+    "print.bleed": "3mm",
+    "print.widows": 2,
+    "print.orphans": 2,
+    "print.book.width": "148mm",
+    "print.book.height": "210mm",
+    "print.book.margin-top": "20mm",
+    "print.book.margin-bottom": "24mm",
+    "print.book.margin-inner": "20mm",
+    "print.book.margin-outer": "18mm"
+  }
+}
