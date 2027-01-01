@@ -37,7 +37,7 @@ body { margin: 0; font: 400 var(--type-body) / var(--leading-body) Literata; orp
 /* ── Front matter ────────────────────────────────────────────────────────────────────────────────── */
 .title-page, .credits, .front { page: front; }
 .title-page { break-after: left; text-align: center; hyphens: manual; }
-.title-page p { margin: 0; text-align: center; font-size: var(--type-lead); line-height: var(--leading-lead); }
+.title-page p { margin: 0; text-align: center; text-indent: 0; font-size: var(--type-lead); line-height: var(--leading-lead); }
 .title-page h1 { margin: 55mm 0 0; font: 700 var(--type-title) / var(--leading-title) Literata; letter-spacing: -0.01em; }
 .credits { display: flex; flex-direction: column; justify-content: flex-end; height: calc(var(--text-height) - 1mm); font-size: var(--type-footnote); line-height: var(--leading-footnote); hyphens: manual; }
 .credits p { margin: 0; min-height: var(--leading-footnote); text-align: left; text-indent: 0; }
@@ -50,11 +50,11 @@ body { margin: 0; font: 400 var(--type-body) / var(--leading-body) Literata; orp
 .heads { height: 0; overflow: hidden; }
 .ending { break-before: left; page: front; height: 1mm; }
 
-p { margin: 0; text-align: justify; }
-p + p { text-indent: 1.5em; }
+/* Every paragraph is indented, the first one too: one rule, as in Kafka. */
+p { margin: 0; text-align: justify; text-indent: 1.5em; }
 /* Three lines of the grid in all: one and a half over the title, half under it. */
 h3 { margin: calc(var(--leading-body) * 1.5) 0 calc(var(--leading-body) * 0.5); font: 700 var(--type-heading) / var(--leading-heading) Literata; hyphens: manual; break-after: avoid; }
-.first { text-indent: 0; }
+.flush { text-indent: 0; }
 /* The letter takes three lines. A paragraph of two leaves the third one empty, so that the next never goes beside the letter. */
 .beside-cap { min-height: calc(var(--leading-body) * 3); }
 .cap { float: left; padding-right: 3pt; margin-top: 3pt; font-size: 53pt; line-height: 42pt; font-weight: 700; }
