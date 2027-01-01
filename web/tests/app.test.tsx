@@ -50,7 +50,7 @@ test('before choosing a file, the person knows what happens with it', () => {
   visit()
   expect(screen.getByRole('heading', { name: 'Tu manuscrito es solo tuyo' })).toBeVisible()
   expect(screen.getByText(/No guardamos, no analizamos y no usamos tu información para nada/)).toBeVisible()
-  expect(screen.getByRole('link', { name: /Ver el código/ })).toHaveAttribute('href', 'https://github.com/lermajonathan/maqueta-tu-libro')
+  expect(screen.getByRole('link', { name: /^Visita el repositorio público/ })).toHaveAttribute('href', 'https://github.com/lermajonathan/maqueta-tu-libro')
 })
 
 test('it is said from the start that the Word goes without pictures, and what happens if it has them', () => {
@@ -243,7 +243,7 @@ test('if a change fails, the book stays on screen and it can be tried again', as
 test('going back to the start keeps the book at hand', async () => {
   const user = await review()
   await user.click(screen.getByRole('link', { name: 'Cambiar archivo' }))
-  await title('Sube tu Word y llévate el interior de tu libro')
+  await title('Sube tu Word y llévate la maqueta de tu libro lista para impresión')
   await user.click(screen.getByRole('link', { name: 'Volver a tu libro' }))
   await title('Así se ve tu libro')
 })
@@ -291,7 +291,7 @@ test('closing the tab with a book that was not saved asks first; once saved, it 
 test('starting another book forgets this one', async () => {
   const user = await finished()
   await user.click(screen.getByRole('link', { name: 'Empezar otro libro' }))
-  await title('Sube tu Word y llévate el interior de tu libro')
+  await title('Sube tu Word y llévate la maqueta de tu libro lista para impresión')
   expect(maker.state().book).toBeNull()
 })
 
@@ -304,7 +304,7 @@ test('the back button of the browser goes one screen back, without losing the bo
 test('an address of a later screen, without a book, opens the start', async () => {
   location.hash = '#descargar'
   visit()
-  await title('Sube tu Word y llévate el interior de tu libro')
+  await title('Sube tu Word y llévate la maqueta de tu libro lista para impresión')
 })
 
 test('every screen is signed', async () => {

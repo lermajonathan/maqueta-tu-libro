@@ -130,7 +130,7 @@ test('a page that was left open changes to the new version by itself', async ({ 
   await publish(page)
   await comeBack(page)
   await expect.poll(() => visits.length).toBe(1)
-  await title(page, 'Sube tu Word y llévate el interior de tu libro')
+  await title(page, 'Sube tu Word y llévate la maqueta de tu libro lista para impresión')
 })
 
 test('with a book open, the new version waits for the person', async ({ page }) => {
