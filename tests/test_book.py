@@ -248,7 +248,7 @@ def test_the_credits_sit_at_the_foot_of_the_page():
     assert last[1] < 32 and first[0] == pytest.approx(last[0], abs=0.4)
 
 
-CAP_INDENT = 1.5 * 10.5 / 72 * 25.4  # the indent of a paragraph, in mm
+INDENT = 1.5 * 10.5 / 72 * 25.4  # the indent of a paragraph, in mm
 
 
 def openings(words: range) -> bytes:
@@ -266,12 +266,36 @@ def test_the_large_letter_never_pushes_the_second_paragraph(size):
     grid, seen = 17 / 72 * 25.4, []
     for n, (_, page) in zip(lengths, book.chapters, strict=True):
         letter, text, second = (pdf.edges_of(page - 1, words) for words in ("K", "ilos", f"Beta{n}z"))
-        assert second[0] == pytest.approx(margin + CAP_INDENT, abs=0.5), f"first paragraph of {n} words"
+        assert second[0] == pytest.approx(margin + INDENT, abs=0.5), f"first paragraph of {n} words"
         seen.append((tall - letter[1] - letter[3] > 8, round((text[1] - second[1]) / grid)))  # has it, lines down to the second one
     without, with_letter = [lines for has, lines in seen if not has], [lines for has, lines in seen if has]
     assert [has for has, _ in seen] == sorted(has for has, _ in seen), "from the first length that has room, all of them have it"
     assert without and set(without) == {1}, "one line, and the second paragraph right under it"
     assert with_letter.count(3) > 8 and sorted(set(with_letter)) == list(range(3, max(with_letter) + 1)), "never less than three lines"
+
+
+def test_every_paragraph_is_indented_the_first_one_too():
+    """The same rule as Kafka. A large letter takes the place of the indent; a quote and a list already have a mark of their own."""
+    _, pdf = make(from_markdown("\n\n".join((
+        "# Uno", "—Hola, Alfa.", "Beta " + paragraph(0),
+        "## Muelle", "Gamma " + paragraph(1), "***", "Delta " + paragraph(2),
+        "> Cita " + paragraph(0), "Zeta " + paragraph(3), "- Punto.", "Theta " + paragraph(1),
+        "# Dos", "Kilos " + paragraph(2), "Sigma " + paragraph(0),
+    ))))
+
+    def start(word: str) -> float:
+        page = pdf.page_of(word)
+        return pdf.edges_of(page - 1, word)[0] - (20 if page % 2 else 18)  # from the margin of the text: the binding is on the left of odd pages
+
+    for word in ("—Hola", "Beta", "Gamma", "Delta", "Zeta", "Theta", "Sigma"):
+        assert start(word) == pytest.approx(INDENT, abs=0.5), word
+    assert start("Cita") == pytest.approx(INDENT, abs=0.5), "the margin of the quote, without an indent on top"
+    assert start("K") < 1, "the large letter sits at the margin"
+
+
+def test_a_dedication_keeps_to_the_margin():
+    _, pdf = make(from_markdown(f"Para Alfa.\n\n# Uno\n\n{paragraph(0)}"))
+    assert pdf.edges_of(pdf.page_of("Para Alfa") - 1, "Para Alfa")[0] == pytest.approx(20, abs=0.5)
 
 
 def test_there_is_air_between_the_title_of_a_chapter_and_its_text(sample):

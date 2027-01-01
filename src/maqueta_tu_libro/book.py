@@ -103,7 +103,7 @@ def _join(chapters: tuple[Chapter, ...], not_chapters: frozenset[int]) -> list[C
 def _with_large_letter(chapters: list[Chapter], size: Size) -> frozenset[int]:
     """The chapters whose first paragraph has enough lines to go beside the large letter. How many it takes is only known once
     it is laid out, so the first paragraphs are laid out apart, without the room that book.css keeps for the letter."""
-    first = {n: _flow(c.blocks[:1], drop_cap=True) for n, c in enumerate(chapters) if c.blocks and _starts_with_letter(c.blocks[0])}
+    first = {n: _prose(c.blocks[:1], large_letter=True) for n, c in enumerate(chapters) if c.blocks and _starts_with_letter(c.blocks[0])}
     if not first:
         return frozenset()
     trial = "".join(f'<section style="break-before: page"><div id="top-{n}">{p}</div><div id="foot-{n}"></div></section>' for n, p in first.items())
@@ -133,7 +133,7 @@ def _document(title: str, author: str, credits: str, front: tuple[Block, ...], c
         f'<section class="credits"><div>{credit_lines}</div></section>',
     ]
     if front:
-        parts.append(f'<section class="front">{_flow(front)}</section>')
+        parts.append(f'<section class="front">{_inset(front)}</section>')
     parts += [_chapter(n, c, title, n in large_letter) for n, c in enumerate(chapters)]
     return "".join(parts) + "</body></html>"
 
@@ -142,7 +142,7 @@ def _chapter(number: int, chapter: Chapter, book_title: str, large_letter: bool)
     heading = f"<h2>{_text(chapter.title)}</h2>" if chapter.title else ""
     recto = chapter.title_text or book_title
     heads = f'<div class="heads" style="string-set: verso {_css_string(book_title)}, recto {_css_string(recto)}"></div>'
-    return f'<section class="chapter"><header class="opening" id="chapter-{number}">{heading}</header>{heads}{_flow(chapter.blocks, drop_cap=large_letter)}</section>'
+    return f'<section class="chapter"><header class="opening" id="chapter-{number}">{heading}</header>{heads}{_prose(chapter.blocks, large_letter)}</section>'
 
 
 def _css_string(text: str) -> str:
@@ -150,26 +150,28 @@ def _css_string(text: str) -> str:
     return escape("'" + "".join(f"\\{ord(c):x} " if c in "\\'\"\n\r" else c for c in text) + "'")
 
 
-def _flow(blocks: Iterable[Block], drop_cap: bool = False) -> str:
-    """Paragraphs in a row. The one that opens a chapter, or follows a break or a subheading, has no indent."""
-    out, previous = [], None
-    for block in blocks:
-        first = previous != "paragraph"
-        out.append(_paragraph(block.inlines, first, drop_cap and previous is None and _starts_with_letter(block)) if block.kind == "paragraph" else _block(block))
-        previous = block.kind
-    return "".join(out)
+def _prose(blocks: Iterable[Block], large_letter: bool = False) -> str:
+    """The text of a chapter. Every paragraph is indented, the first one too, unless the large letter takes the place of the indent."""
+    blocks = tuple(blocks)
+    if large_letter and blocks and _starts_with_letter(blocks[0]):
+        return _beside_letter(blocks[0].inlines) + "".join(map(_block, blocks[1:]))
+    return "".join(map(_block, blocks))
 
 
-def _paragraph(inlines: tuple[Inline, ...], first: bool, drop_cap: bool) -> str:
-    if drop_cap:
-        head, *others = inlines
-        rest = (replace(head, text=head.text[1:]), *others)
-        return f'<p class="first beside-cap"><span class="cap">{escape(head.text[0])}</span>{_text(rest)}</p>'
-    return f"<p{' class=first' if first else ''}>{_text(inlines)}</p>"
+def _inset(blocks: Iterable[Block]) -> str:
+    """What has a mark of its own (a quote, an item, a cell, a dedication): its first paragraph goes without an indent."""
+    return "".join(f'<p class="flush">{_text(b.inlines)}</p>' if n == 0 and b.kind == "paragraph" else _block(b) for n, b in enumerate(blocks))
+
+
+def _beside_letter(inlines: tuple[Inline, ...]) -> str:
+    head, *others = inlines
+    return f'<p class="flush beside-cap"><span class="cap">{escape(head.text[0])}</span>{_text((replace(head, text=head.text[1:]), *others))}</p>'
 
 
 def _block(block: Block) -> str:
     match block.kind:
+        case "paragraph":
+            return f"<p>{_text(block.inlines)}</p>"
         case "subheading":
             return f"<h3>{_text(block.inlines)}</h3>"
         case "scene-break":
@@ -179,12 +181,12 @@ def _block(block: Block) -> str:
         case "stanza":
             return '<div class="stanza">' + "".join(f"<p>{_text(line)}</p>" for line in block.lines) + "</div>"
         case "quote":
-            return f"<blockquote>{_flow(block.blocks)}</blockquote>"
+            return f"<blockquote>{_inset(block.blocks)}</blockquote>"
         case "bullets" | "numbers":
             tag, start = ("ul", "") if block.kind == "bullets" else ("ol", f' style="counter-reset: list-item {block.start - 1}"')
-            return f"<{tag}{start}>" + "".join(f"<li>{_flow(item)}</li>" for item in block.items) + f"</{tag}>"
+            return f"<{tag}{start}>" + "".join(f"<li>{_inset(item)}</li>" for item in block.items) + f"</{tag}>"
         case "table":
-            rows = ("".join(f"<td>{_flow(cell)}</td>" for cell in row) for row in block.rows)
+            rows = ("".join(f"<td>{_inset(cell)}</td>" for cell in row) for row in block.rows)
             return "<table>" + "".join(f"<tr>{row}</tr>" for row in rows) + "</table>"
     raise ValueError(f"Unknown block: {block.kind}")
 
