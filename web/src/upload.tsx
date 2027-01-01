@@ -17,7 +17,7 @@ export function Upload({ maker, state, onUpdate }: { maker: Bookmaker; state: St
     <>
       <Header />
       <main id="contenido" tabIndex={-1} className="wide">
-        <h1 className="title" tabIndex={-1}>Sube tu Word y llévate el interior de tu libro</h1>
+        <h1 className="title" tabIndex={-1}>Sube tu Word y llévate la maqueta de tu libro lista para impresión</h1>
         <p className="lead">Componemos los capítulos, las notas y los folios, y te entregamos el PDF que pide la imprenta.</p>
         {book && file && <div className="notice"><StillOpen name={file.name} onUpdate={onUpdate} /></div>}
         {trouble && !book && <div className="notice"><TroubleAlert code={trouble} onRetry={maker.retry} /></div>}
@@ -99,7 +99,7 @@ function Privacy() {
       <h2 className="heading" id="privacidad">Tu manuscrito es solo tuyo</h2>
       <p>No guardamos, no analizamos y no usamos tu información para nada. Tampoco la compartimos.</p>
       <p>Tu Word solo se usa para componer tu PDF y se borra al terminar. No necesitas crear una cuenta.</p>
-      <p className="privacy-end"><Link href={REPO} external>Ver el código que lo hace</Link></p>
+      <p className="privacy-end"><Link href={REPO} external>Visita el repositorio público</Link></p>
     </section>
   )
 }

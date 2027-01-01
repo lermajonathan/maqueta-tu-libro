@@ -19,7 +19,7 @@ test('the shared address has a title, a sentence and one true address', () => {
 test('the picture is asked for with its whole address, is large, and is described', () => {
   expect(meta('og:image')).toBe(`${ADDRESS}compartir.png`)
   expect(meta('twitter:card')).toBe('summary_large_image')
-  expect(meta('og:image:alt')).toBeTruthy()
+  expect(meta('og:image:alt')).toContain('Sube tu Word y llévate la maqueta de tu libro lista para impresión') // what is written in it
 })
 
 test('the picture exists, measures what the page says and is light enough for WhatsApp', () => {
